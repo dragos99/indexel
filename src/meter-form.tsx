@@ -13,11 +13,17 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { canonicalAmount, formatAmount, names, unit } from "./lib/model";
+import {
+  canonicalAmount,
+  formatAmount,
+  readingDifference,
+  names,
+  unit,
+} from "./lib/model";
 import type { Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
 
-async function preparePhoto(file: File) {
+async function preparePhoto(file: Blob, maxSide = 2200) {
   const source = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -25,7 +31,7 @@ async function preparePhoto(file: File) {
     await image.decode();
     const scale = Math.min(
       1,
-      2200 / Math.max(image.naturalWidth, image.naturalHeight),
+      maxSide / Math.max(image.naturalWidth, image.naturalHeight),
     );
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -51,6 +57,7 @@ type Draft = {
   value: string;
   photo: Blob | null;
   needsPhoto: boolean;
+  suggestion?: string;
   base?: Reading;
 };
 
@@ -64,9 +71,15 @@ function sameAmount(amount: string, value: Reading["value"]) {
     canonicalAmount(amount) === canonicalAmount(String(value))
   );
 }
+function requiresReview(draft: Draft | null) {
+  return (
+    !!draft?.suggestion && sameAmount(normalize(draft.value), draft.suggestion)
+  );
+}
 function ready(draft: Draft | null) {
   return (
     !!draft &&
+    !requiresReview(draft) &&
     amountPattern.test(normalize(draft.value)) &&
     !!(draft.photo || (draft.base?.photo && !draft.needsPhoto))
   );
@@ -105,12 +118,15 @@ function restoreDraft(key: string, reading?: Reading): Draft | null {
   return reading ? null : { value: "", photo: null, needsPhoto: false };
 }
 
+export type MeterProposal = { value: string; confirm: () => void };
 type MeterProps = {
   home: string;
   memberId: string;
   month: string;
   meter: Meter;
   reading?: Reading;
+  previousReading?: Reading;
+  onReview: (meter: Meter, proposal: MeterProposal | null) => void;
   expanded: boolean;
   toggle: () => void;
   onSaved: (reading: Reading, allowAdvance: boolean) => void;
@@ -123,6 +139,8 @@ export function MeterForm({
   month,
   meter,
   reading,
+  previousReading,
+  onReview,
   expanded,
   toggle,
   onSaved,
@@ -135,6 +153,8 @@ export function MeterForm({
   );
   const liveDraft = useRef(draft);
   const lastStorageWrite = useRef<string | null>(null);
+  const recognitionVersion = useRef(0);
+  const [recognition, setRecognition] = useState("");
   const interacted = useRef(false);
   const [saving, setSaving] = useState(false);
   const [preparing, setPreparing] = useState(false);
@@ -164,6 +184,28 @@ export function MeterForm({
   const canSave = ready(draft);
   const photo = draft?.photo;
 
+  const displayed = draft ? (valid ? amount : null) : reading?.value;
+  const delta =
+    previousReading && displayed != null
+      ? readingDifference(displayed, previousReading.value) +
+        " " +
+        unit(meter) +
+        " față de luna trecută"
+      : null;
+
+  useEffect(() => {
+    if (!draft?.photo || !requiresReview(draft)) return;
+    const proposal = draft;
+    onReview(meter, {
+      value: proposal.value,
+      confirm() {
+        if (liveDraft.current === proposal)
+          updateDraft({ ...proposal, suggestion: undefined });
+      },
+    });
+    return () => onReview(meter, null);
+  }, [draft, meter, onReview]);
+
   function updateDraft(next: Draft | null) {
     liveDraft.current = next;
     if (alive.current) setDraft(next);
@@ -177,7 +219,7 @@ export function MeterForm({
       const text =
         next && changed(next)
           ? JSON.stringify({
-              value: next.value,
+              value: requiresReview(next) ? "" : next.value,
               basePhoto: next.base?.photo ?? null,
               needsPhoto: !!next.photo || next.needsPhoto,
             })
@@ -281,6 +323,7 @@ export function MeterForm({
             : {
                 ...latest,
                 base: saved,
+                suggestion: current ? undefined : latest.suggestion,
                 photo: latest.photo === snapshot.photo ? null : latest.photo,
                 needsPhoto:
                   latest.photo === snapshot.photo ? false : latest.needsPhoto,
@@ -332,19 +375,72 @@ export function MeterForm({
     return () => window.clearTimeout(timer);
   }, [draft, dirty, canSave, saving, preparing, saveError, photoError]);
 
+  async function recognize(photo: Blob, version: number) {
+    const current = () =>
+      alive.current &&
+      recognitionVersion.current === version &&
+      liveDraft.current?.photo === photo &&
+      !liveDraft.current.value.trim();
+    if (!current()) return;
+    setRecognition("Se citește indexul din fotografie…");
+    try {
+      const input =
+        photo.size > 2_999_900 ? await preparePhoto(photo, 1500) : photo;
+      if (input.size > 2_999_900) throw Error();
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(Error());
+        reader.readAsDataURL(input);
+      });
+      if (!current()) return;
+      const result = await photoApi(
+        { action: "recognize", home, month, meter, image },
+        memberId,
+      );
+      if (!current() || !liveDraft.current) return;
+      if (typeof result.value !== "string" || !amountPattern.test(result.value))
+        throw Error();
+      updateDraft({
+        ...liveDraft.current,
+        value: result.value.replace(".", ","),
+        suggestion: result.value,
+      });
+      setRecognition("");
+    } catch {
+      if (current())
+        setRecognition(
+          "Introdu indexul manual. Citirea automată nu a dat un rezultat.",
+        );
+    }
+  }
+
   async function selectPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file || !liveDraft.current) return;
     interacted.current = true;
+    const version = ++recognitionVersion.current;
+    const value = requiresReview(liveDraft.current)
+      ? ""
+      : liveDraft.current.value;
+    setRecognition("");
     setPreparing(true);
     setPhotoError("");
     setJustSaved(false);
-    updateDraft({ ...liveDraft.current, photo: null, needsPhoto: true });
+    updateDraft({
+      ...liveDraft.current,
+      value,
+      suggestion: undefined,
+      photo: null,
+      needsPhoto: true,
+    });
     try {
       const ready = await preparePhoto(file);
-      if (liveDraft.current)
+      if (liveDraft.current) {
         updateDraft({ ...liveDraft.current, photo: ready, needsPhoto: false });
+        if (!value.trim()) void recognize(ready, version);
+      }
     } catch {
       if (alive.current)
         setPhotoError(
@@ -356,6 +452,8 @@ export function MeterForm({
     }
   }
   function cancel() {
+    recognitionVersion.current++;
+    setRecognition("");
     interacted.current = true;
     setMediaError("");
     setSaveError("");
@@ -381,6 +479,12 @@ export function MeterForm({
     status = "Salvare nereușită";
   } else if (photoError) {
     status = "Verifică fotografia";
+  } else if (requiresReview(draft)) {
+    status = "De confirmat";
+    hint = "Verifică valoarea citită din fotografie. O poți corecta aici.";
+  } else if (recognition) {
+    status = "Adaugă indexul";
+    hint = recognition;
   } else if (dirty && draft) {
     if (!valid) {
       status = draft.value ? "Verifică indexul" : "Adaugă indexul";
@@ -420,6 +524,9 @@ export function MeterForm({
               )}
               {status}
             </span>
+            {!expanded && delta && (
+              <small className="reading-delta">{delta}</small>
+            )}
           </span>
           {reading && (
             <span className="meter-value">
@@ -458,14 +565,26 @@ export function MeterForm({
                   ? "Introdu cel mult 13 cifre, cu maximum 3 zecimale."
                   : undefined
               }
+              description={
+                requiresReview(draft)
+                  ? "Propunere AI · necesită confirmare"
+                  : undefined
+              }
               onBlur={() => setTouched(true)}
               onChange={(event) => {
                 interacted.current = true;
-                updateDraft({ ...draft, value: event.currentTarget.value });
+                recognitionVersion.current++;
+                setRecognition("");
+                const value = event.currentTarget.value;
+                updateDraft({ ...draft, value });
                 setTouched(false);
                 setJustSaved(false);
               }}
             />
+            {delta && <small className="reading-delta">{delta}</small>}
+            {requiresReview(draft) && (
+              <a href="#review-ai">Verifică și confirmă</a>
+            )}
             <fieldset className="meter-photo">
               <legend>Fotografia contorului</legend>
               {photo && photoPreview && (
@@ -480,7 +599,15 @@ export function MeterForm({
                     disabled={saving || preparing || !!retrySnapshot.current}
                     leftSection={<X size={18} />}
                     onClick={() => {
-                      updateDraft({ ...draft, photo: null, needsPhoto: false });
+                      recognitionVersion.current++;
+                      setRecognition("");
+                      updateDraft({
+                        ...draft,
+                        value: requiresReview(draft) ? "" : draft.value,
+                        suggestion: undefined,
+                        photo: null,
+                        needsPhoto: false,
+                      });
                       uploaded.current = null;
                       setPhotoError("");
                       cameraRef.current?.focus();
@@ -548,6 +675,7 @@ export function MeterForm({
         ) : (
           reading && (
             <>
+              {delta && <small className="reading-delta">{delta}</small>}
               <div className="reading-actions">
                 <Button
                   variant="light"

@@ -356,6 +356,9 @@ function App() {
                     memberId={data.member.id}
                     home={home}
                     month={month}
+                    previousReadings={data.readings.filter(
+                      (r) => r.home === home.id && r.month === previous(month),
+                    )}
                     meters={required(data.sets, home.id, month)}
                     readings={data.readings.filter(
                       (r) => r.home === home.id && r.month === month,

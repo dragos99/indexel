@@ -10,7 +10,7 @@ import {
 import { formatAmount, monthName, names, unit } from "./lib/model";
 import type { Home, Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
-import { MeterForm } from "./meter-form";
+import { MeterForm, type MeterProposal } from "./meter-form";
 import "./report.css";
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
   month: string;
   meters: Meter[];
   readings: Reading[];
+  previousReadings: Reading[];
   onSaved: (reading: Reading) => void;
   onDone: () => void;
 };
@@ -29,6 +30,7 @@ export function Report({
   month,
   meters,
   readings,
+  previousReadings,
   onSaved,
   onDone,
 }: Props) {
@@ -48,6 +50,18 @@ export function Report({
       return next;
     });
   }, []);
+  const [proposals, setProposals] = useState<
+    Partial<Record<Meter, MeterProposal>>
+  >({});
+  const review = useCallback((meter: Meter, proposal: MeterProposal | null) => {
+    setProposals((current) => {
+      const next = { ...current };
+      if (proposal) next[meter] = proposal;
+      else delete next[meter];
+      return next;
+    });
+  }, []);
+  const reviewMeters = meters.filter((meter) => proposals[meter]);
   const [exportMessage, setExportMessage] = useState("");
   const [downloading, setDownloading] = useState(false);
   const completed = meters.filter(
@@ -114,8 +128,8 @@ export function Report({
         />
       </div>
       <p className="autosave-hint">
-        Indexul se salvează automat când ai completat valoarea și ai adăugat
-        poza.
+        Introdu indexul sau lasă câmpul gol pentru citirea pozei cu Groq.
+        Verifică valorile propuse înainte să le confirmi.
       </p>
       <div className="meter-list">
         {meters.map((meter) => (
@@ -125,6 +139,8 @@ export function Report({
             meter={meter}
             home={home.id}
             month={month}
+            onReview={review}
+            previousReading={previousReadings.find((r) => r.meter === meter)}
             reading={readings.find((r) => r.meter === meter)}
             expanded={open === meter}
             toggle={() => openMeter(open === meter ? null : meter)}
@@ -134,23 +150,55 @@ export function Report({
           />
         ))}
       </div>
-      <div className="report-finish">
-        <p role="status" id="finish-status">
-          {complete
-            ? "Toate indexurile și fotografiile sunt salvate."
-            : "Poți încheia raportul după salvarea tuturor contoarelor."}
-        </p>
-        <Button
-          ref={finishButton}
-          type="button"
-          disabled={!complete}
-          aria-describedby="finish-status"
-          leftSection={<PartyPopper size={20} aria-hidden="true" />}
-          onClick={onDone}
+      {reviewMeters.length > 0 && (
+        <section
+          id="review-ai"
+          className="report-finish"
+          aria-label="Verifică citirile automate"
         >
-          Gata pe luna asta!
-        </Button>
-      </div>
+          <h2>Verifică citirile din poze</h2>
+          {reviewMeters.map((m) => (
+            <Button
+              key={m}
+              variant="subtle"
+              onClick={() => {
+                openMeter(m);
+                requestAnimationFrame(() =>
+                  document.getElementById("index-" + m)?.focus(),
+                );
+              }}
+            >
+              {names[m]} · {proposals[m]?.value} {unit(m)}
+            </Button>
+          ))}
+          <Button
+            onClick={() => reviewMeters.forEach((m) => proposals[m]?.confirm())}
+          >
+            {reviewMeters.length === 1
+              ? "Confirm indexul citit"
+              : "Confirm indexurile citite"}
+          </Button>
+        </section>
+      )}
+      {reviewMeters.length === 0 && (
+        <div className="report-finish">
+          <p role="status" id="finish-status">
+            {complete
+              ? "Toate indexurile și fotografiile sunt salvate."
+              : "Poți încheia raportul după salvarea tuturor contoarelor."}
+          </p>
+          <Button
+            ref={finishButton}
+            type="button"
+            disabled={!complete}
+            aria-describedby="finish-status"
+            leftSection={<PartyPopper size={20} aria-hidden="true" />}
+            onClick={onDone}
+          >
+            Gata pe luna asta!
+          </Button>
+        </div>
+      )}
       {readings.length > 0 && (
         <details className="reading-export">
           <summary>Exportă raportul</summary>

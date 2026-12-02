@@ -67,3 +67,16 @@ export function checked<T>(r: { data: T; error: { message: string } | null }) {
 export function validMonth(s: string) {
   return /^\d{4}-(0[1-9]|1[0-2])-01$/.test(s);
 }
+
+export function readingDifference(current: string, previous: string) {
+  function thousandths(value: string) {
+    const [whole, fraction = ""] = String(value).split(".");
+    return BigInt(whole + fraction.padEnd(3, "0"));
+  }
+  const difference = thousandths(current) - thousandths(previous);
+  const absolute = difference < 0n ? -difference : difference;
+  const amount = formatAmount(
+    String(absolute / 1000n) + "." + String(absolute % 1000n).padStart(3, "0"),
+  );
+  return (difference > 0n ? "+" : difference < 0n ? "−" : "") + amount;
+}

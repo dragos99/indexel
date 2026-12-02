@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env, scoped } from "../lib/server";
+import { readMeterPhoto } from "../lib/read-meter.server";
 import { acknowledgeReading } from "../lib/report-confirmations";
 import {
   checked,
@@ -41,6 +42,7 @@ export const Route = createFileRoute("/api/photos")({
             meter,
             key,
             amount,
+            image,
             previousPhoto,
             size,
           } = await request.json();
@@ -57,6 +59,9 @@ export const Route = createFileRoute("/api/photos")({
             ) ?? [];
           if (!required(sets, home, month).includes(meter))
             throw new Error("Contor indisponibil.");
+          if (action === "recognize") {
+            return Response.json({ value: await readMeterPhoto(meter, image) });
+          }
           const bucket = env("R2_BUCKET"),
             client = new S3Client({
               region: "auto",
