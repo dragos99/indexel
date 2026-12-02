@@ -1,0 +1,299 @@
+:root {
+  font-size: 100%;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f4f7f5;
+  color: #173b33;
+  font:
+    1.25rem/1.5 Inter,
+    system-ui,
+    sans-serif;
+}
+header {
+  background: #123b33;
+  color: white;
+}
+.bar,
+main {
+  max-width: 880px;
+  margin: auto;
+  padding: 18px clamp(18px, 4vw, 36px);
+}
+.bar,
+.brand,
+.account,
+.actions,
+.meterTitle,
+.toolbar,
+.eyebrow,
+.back,
+nav,
+.row,
+.tile,
+.pick,
+.progress,
+.done {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.bar {
+  justify-content: space-between;
+}
+.brand {
+  font-weight: 780;
+  letter-spacing: -0.05em;
+  font-size: 1.65rem;
+}
+.brand svg {
+  color: #9fe0bb;
+}
+main {
+  padding-top: 32px;
+  padding-bottom: 70px;
+}
+h1,
+h2,
+p {
+  margin: 0 0 16px;
+}
+h1 {
+  font-size: clamp(2.15rem, 6vw, 3.8rem);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+  font-weight: 720;
+}
+h1:first-letter,
+strong:first-letter {
+  text-transform: uppercase;
+}
+h2 {
+  font-size: 1.4rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+p {
+  color: #425d53;
+}
+.eyebrow {
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+.welcome {
+  max-width: 580px;
+  padding-top: clamp(45px, 10vh, 125px);
+}
+.mark,
+.tile {
+  display: inline-grid;
+  place-items: center;
+  background: #d9eee1;
+  color: #176b4d;
+  border-radius: 18px;
+  padding: 12px;
+}
+.mark {
+  margin-bottom: 26px;
+}
+.panel,
+.card {
+  background: white;
+  border: 1px solid #d5e0d9;
+  border-radius: 18px;
+  padding: clamp(16px, 3vw, 26px);
+  margin: 16px 0;
+}
+.card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 18px;
+  color: inherit;
+}
+.card > span {
+  flex: 1;
+}
+.done,
+.progress {
+  font-size: 1.05rem;
+  margin-top: 3px;
+}
+.done {
+  color: #167747;
+}
+.account,
+.back,
+nav button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+.account,
+.back,
+nav button,
+button,
+summary,
+.pick {
+  cursor: pointer;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+.mantine-Button-root,
+.mantine-Input-input,
+.account,
+.back,
+nav button,
+summary {
+  min-height: 52px;
+}
+form {
+  display: grid;
+  gap: 18px;
+}
+.welcome form {
+  margin-top: 24px;
+}
+.actions,
+.toolbar,
+nav {
+  flex-wrap: wrap;
+}
+.actions {
+  margin-top: 14px;
+}
+.toolbar {
+  align-items: flex-end;
+}
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+.photo {
+  max-width: 100%;
+  margin-top: 12px;
+}
+.meterTitle {
+  margin-bottom: 12px;
+}
+.meterTitle h2 {
+  flex: 1;
+  margin: 0;
+}
+.tile {
+  border-radius: 11px;
+  background: #dceef8;
+  color: #17567d;
+}
+.tile.hot_bath,
+.tile.hot_kitchen {
+  background: #f9e3dd;
+  color: #994329;
+}
+.tile.electric {
+  background: #f9efc8;
+  color: #705700;
+}
+.tile.gas {
+  background: #ede5f8;
+  color: #654292;
+}
+.amount {
+  font-size: 1.8rem;
+  font-weight: 650;
+}
+.pick {
+  position: relative;
+  min-height: 56px;
+  padding: 12px;
+  border: 1px dashed #568675;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.pick:focus-within,
+:focus-visible {
+  outline: 3px solid #007856;
+  outline-offset: 3px;
+}
+fieldset {
+  border: 1px solid #b9cec2;
+  border-radius: 10px;
+}
+.mantine-Checkbox-root {
+  padding: 9px 0;
+}
+nav {
+  gap: 4px;
+  margin-bottom: 26px;
+}
+nav button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 12px;
+}
+nav button[aria-current] {
+  background: #d9eee1;
+  color: #16543d;
+}
+.row {
+  margin: 22px 0;
+}
+.row input {
+  width: 24px;
+  height: 24px;
+}
+output {
+  display: block;
+  color: #176348;
+  overflow-wrap: anywhere;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+[role="alert"] {
+  padding: 12px;
+  color: #8e2c29;
+  background: #ffefeb;
+}
+.back {
+  margin-bottom: 10px;
+}
+.mantine-Input-input,
+.mantine-Button-root,
+.mantine-InputWrapper-label,
+.mantine-Checkbox-label {
+  font-size: 1.25rem;
+}
+@media (max-width: 480px) {
+  nav button {
+    font-size: 1rem;
+    padding: 8px;
+  }
+  .panel .actions button {
+    flex-grow: 1;
+  }
+  .card {
+    gap: 10px;
+  }
+}

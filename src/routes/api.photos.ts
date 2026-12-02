@@ -1,0 +1,165 @@
+import { createFileRoute } from "@tanstack/react-router";
+import {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { env, scoped } from "../lib/server";
+import {
+  checked,
+  meters,
+  required,
+  validMonth,
+  previous,
+  localDay,
+} from "../lib/model";
+export const Route = createFileRoute("/api/photos")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        try {
+          const token = request.headers
+            .get("authorization")
+            ?.replace(/^Bearer /, "");
+          if (!token)
+            return Response.json(
+              { error: "Autentificare necesară." },
+              { status: 401 },
+            );
+          const user = scoped(token),
+            {
+              data: { user: person },
+            } = await user.auth.getUser(token);
+          if (!person) throw new Error("Sesiune expirată.");
+          const {
+            action,
+            home,
+            month,
+            meter,
+            key,
+            amount,
+            previousPhoto,
+            size,
+          } = await request.json();
+          if (
+            !meters.includes(meter) ||
+            typeof month !== "string" ||
+            !validMonth(month) ||
+            month > previous(localDay())
+          )
+            throw new Error("Raport invalid.");
+          const sets =
+            checked(
+              await user.from("meter_sets").select("*").eq("home", home),
+            ) ?? [];
+          if (!required(sets, home, month).includes(meter))
+            throw new Error("Contor indisponibil.");
+          const bucket = env("R2_BUCKET"),
+            client = new S3Client({
+              region: "auto",
+              endpoint:
+                "https://" + env("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
+              credentials: {
+                accessKeyId: env("R2_ACCESS_KEY_ID"),
+                secretAccessKey: env("R2_SECRET_ACCESS_KEY"),
+              },
+            });
+          const prefix = [home, month, meter, ""].join("/");
+          if (action === "upload") {
+            if (!Number.isInteger(size) || size <= 0 || size > 8 * 1024 * 1024)
+              throw new Error("Poza trebuie să aibă cel mult 8 MB.");
+            const path = prefix + crypto.randomUUID() + ".jpg";
+            const url = await getSignedUrl(
+              client,
+              new PutObjectCommand({
+                Bucket: bucket,
+                Key: path,
+                ContentType: "image/jpeg",
+                ContentLength: size,
+                IfNoneMatch: "*",
+              }),
+              {
+                expiresIn: 300,
+                signableHeaders: new Set([
+                  "content-length",
+                  "content-type",
+                  "if-none-match",
+                ]),
+              },
+            );
+            return Response.json({ url, key: path });
+          }
+          const reading = checked(
+            await user
+              .from("readings")
+              .select("photo")
+              .eq("home", home)
+              .eq("month", month)
+              .eq("meter", meter)
+              .maybeSingle(),
+          );
+          if (action === "view" && reading) {
+            return Response.json({
+              url: await getSignedUrl(
+                client,
+                new GetObjectCommand({ Bucket: bucket, Key: reading.photo }),
+                { expiresIn: 300 },
+              ),
+            });
+          }
+          if (
+            action !== "save" ||
+            typeof key !== "string" ||
+            !key.startsWith(prefix) ||
+            !/^[-a-f0-9]{36}\.jpg$/.test(key.slice(prefix.length)) ||
+            typeof amount !== "string" ||
+            !/^\d{1,13}([.]\d{1,3})?$/.test(amount)
+          )
+            throw new Error("Index sau fotografie invalidă.");
+          const head = await client.send(
+            new HeadObjectCommand({ Bucket: bucket, Key: key }),
+          );
+          if (
+            head.ContentType !== "image/jpeg" ||
+            !head.ContentLength ||
+            head.ContentLength > 8 * 1024 * 1024
+          )
+            throw new Error("Fotografie invalidă.");
+          // PostgREST accepts JSON null for the previous photo of a new reading.
+          const response = await fetch(
+            env("VITE_SUPABASE_URL") + "/rest/v1/rpc/save_reading",
+            {
+              method: "POST",
+              headers: {
+                apikey: env("SUPABASE_SERVER_KEY"),
+                Authorization: "Bearer " + env("SUPABASE_SERVER_KEY"),
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                person: person.id,
+                h: home,
+                period: month,
+                kind: meter,
+                amount,
+                object_key: key,
+                previous_photo: previousPhoto ?? null,
+              }),
+            },
+          );
+          if (!response.ok) throw new Error((await response.json()).message);
+          return Response.json({ ok: true });
+        } catch (error) {
+          return Response.json(
+            {
+              error:
+                error instanceof Error ? error.message : "Operațiunea a eșuat.",
+            },
+            { status: 400 },
+          );
+        }
+      },
+    },
+  },
+});

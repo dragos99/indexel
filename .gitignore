@@ -1,0 +1,11 @@
+node_modules/
+.env*
+!.env.example
+.vercel/
+.output/
+.tanstack/
+.nitro/
+dist/
+backend/supabase/.temp/
+.DS_Store
+**/.temp/

@@ -1,0 +1,42 @@
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "./database.types";
+export const db = createClient<Database>(
+  import.meta.env.VITE_SUPABASE_URL,
+  import.meta.env.VITE_SUPABASE_KEY,
+);
+export async function photoApi(data: Record<string, unknown>) {
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const r = await fetch("/api/photos", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + session?.access_token,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+  });
+  if (!r.ok) throw new Error((await r.json()).error);
+  return r.json();
+}
+export async function rpc(
+  name: "configure_home" | "manage_member",
+  args: Record<string, unknown>,
+) {
+  const {
+    data: { session },
+  } = await db.auth.getSession();
+  const r = await fetch(
+    import.meta.env.VITE_SUPABASE_URL + "/rest/v1/rpc/" + name,
+    {
+      method: "POST",
+      headers: {
+        apikey: import.meta.env.VITE_SUPABASE_KEY,
+        Authorization: "Bearer " + session?.access_token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(args),
+    },
+  );
+  if (!r.ok) throw new Error((await r.json()).message);
+}
