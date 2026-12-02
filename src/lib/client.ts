@@ -19,10 +19,18 @@ export async function photoApi(data: Record<string, unknown>) {
   if (!r.ok) throw new Error((await r.json()).error);
   return r.json();
 }
+export function rpc(
+  name: "configure_home",
+  args: Record<string, unknown>,
+): Promise<string>;
+export function rpc(
+  name: "manage_member",
+  args: Record<string, unknown>,
+): Promise<void>;
 export async function rpc(
   name: "configure_home" | "manage_member",
   args: Record<string, unknown>,
-) {
+): Promise<string | void> {
   const {
     data: { session },
   } = await db.auth.getSession();
@@ -39,4 +47,10 @@ export async function rpc(
     },
   );
   if (!r.ok) throw new Error((await r.json()).message);
+  if (name === "configure_home") {
+    const homeId: unknown = await r.json();
+    if (typeof homeId !== "string")
+      throw new Error("Locuința nu a putut fi identificată.");
+    return homeId;
+  }
 }

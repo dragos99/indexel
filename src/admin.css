@@ -1,0 +1,157 @@
+.adm-section-heading,
+.adm-member-heading,
+.adm-event {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+.adm-section-heading,
+.adm-event {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.adm-section-heading h2,
+.adm-person h2,
+.adm-event h2 {
+  margin: 0;
+}
+.adm-section-heading p {
+  margin-top: 0.35rem;
+}
+.adm-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 0.8rem;
+  color: var(--accent);
+  background: var(--mint);
+}
+.adm-invitation.panel {
+  background: var(--surface);
+  border-inline-start: 0.25rem solid var(--accent);
+}
+.adm-confirm,
+.adm-editor {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+.adm-invitation > .mantine-InputWrapper-root,
+.adm-invitation > [role="alert"] {
+  margin-top: 1rem;
+}
+.adm-form-grid,
+.adm-checks {
+  display: grid;
+  gap: 0.8rem 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.adm-checks {
+  gap: 0 1rem;
+}
+.adm-full {
+  grid-column: 1 / -1;
+}
+.adm-primary {
+  justify-self: start;
+}
+.adm-list {
+  border-radius: 1rem;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  overflow: clip;
+  margin-block: 1.2rem;
+}
+.adm-list > * + * {
+  border-top: 1px solid var(--rule);
+}
+.adm-member,
+.adm-event {
+  padding: clamp(1rem, 3vw, 1.45rem);
+}
+.adm-member-heading {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.adm-event time,
+.adm-person p,
+.adm-event p {
+  font-size: 1.125rem;
+  line-height: 1.48;
+  color: var(--muted);
+}
+.adm-person h2,
+.adm-event h2 {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.adm-person p,
+.adm-event p {
+  margin: 0.18rem 0 0;
+}
+.adm-person .adm-home {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.adm-person .adm-home svg {
+  flex: none;
+}
+.adm-editor .actions {
+  margin: 0;
+}
+.adm-search {
+  margin-block: 1.25rem;
+  max-width: 34rem;
+}
+.adm-filter-area {
+  margin-block: 1.25rem;
+}
+.adm-filter-area .filters {
+  box-shadow: none;
+}
+.adm-filter-area [aria-expanded="true"] .lucide-chevron-down {
+  transform: rotate(180deg);
+}
+.adm-state {
+  margin-block: 1.5rem;
+}
+.adm-event time {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.adm-event details {
+  margin: 0.3rem 0 0;
+  border: 0;
+}
+.adm-event summary {
+  display: list-item;
+  width: fit-content;
+  min-height: 2.75rem;
+  padding-block: 0.4rem;
+  font-size: 1.125rem;
+}
+@media (max-width: 36rem) {
+  .adm-section-heading,
+  .adm-member-heading,
+  .adm-event {
+    gap: 0.7rem;
+  }
+  .adm-member-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .adm-member-heading > button {
+    justify-self: start;
+    grid-column: 2;
+  }
+  .adm-form .adm-primary {
+    justify-self: stretch;
+  }
+}
+.adm-event .adm-event-change:empty {
+  display: none;
+}
+.adm-event .adm-event-change {
+  color: var(--ink);
+  font-weight: 560;
+}

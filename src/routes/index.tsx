@@ -1,132 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { Button, Switch, TextInput } from "@mantine/core";
+import { useEffect, useRef, useState } from "react";
+import { Button, Loader, Switch } from "@mantine/core";
 import {
+  Bell,
+  ChevronLeft,
+  Download,
   Gauge,
-  Droplet,
-  Mail,
   House,
-  UserRound,
   Users,
   History,
-  ChevronLeft,
-  CircleCheck,
-  CalendarDays,
-  ChevronRight,
-  Plus,
-  Settings2,
+  LogOut,
+  UserRound,
 } from "lucide-react";
 import type { Session } from "@supabase/supabase-js";
 import { db } from "../lib/client";
-import {
-  checked,
-  months,
-  monthName,
-  required,
-  previous,
-  localDay,
-} from "../lib/model";
+import { checked, months, required, previous, localDay } from "../lib/model";
+import { Login } from "../login";
+import { HomeReports, HomesDashboard } from "../dashboard";
 import type { Home, Reading, MeterSet, Member } from "../lib/model";
 import { AppearanceMenu } from "../appearance";
 import { Report } from "../report";
 import { Admin, HomeForm } from "../admin";
 export const Route = createFileRoute("/")({ component: App });
-function Login() {
-  const [email, E] = useState(""),
-    [code, C] = useState(""),
-    [sent, S] = useState(false),
-    [busy, B] = useState(false),
-    [error, X] = useState("");
-  return (
-    <main className="welcome">
-      <div className="login-card">
-        <div className="instrument-art" aria-hidden="true">
-          <div className="instrument-pipe" />
-          <div className="instrument-dial">
-            <i className="dial-ticks" />
-            <Droplet />
-            <i className="dial-hand" />
-          </div>
-        </div>
-        <div className="login-content">
-          <h1>Intră în Indexel</h1>
-          <p>
-            {sent
-              ? "Introdu codul primit pe e-mail."
-              : "Introdu adresa de e-mail pentru a primi un cod de acces."}
-          </p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              B(true);
-              X("");
-              try {
-                if (sent) {
-                  checked(
-                    await db.auth.verifyOtp({
-                      email,
-                      token: code.trim(),
-                      type: "email",
-                    }),
-                  );
-                } else {
-                  checked(
-                    await db.auth.signInWithOtp({
-                      email,
-                      options: {
-                        emailRedirectTo: location.origin + location.search,
-                      },
-                    }),
-                  );
-                  S(true);
-                }
-              } catch (err) {
-                X(String(err));
-              } finally {
-                B(false);
-              }
-            }}
-          >
-            {sent ? (
-              <TextInput
-                label={"Cod trimis la " + email}
-                required
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                value={code}
-                onChange={(e) => C(e.target.value)}
-              />
-            ) : (
-              <TextInput
-                type="email"
-                label="Adresa de e-mail"
-                autoComplete="email"
-                placeholder="nume@exemplu.ro"
-                required
-                value={email}
-                onChange={(e) => E(e.target.value)}
-              />
-            )}
-            <Button
-              type="submit"
-              fullWidth
-              loading={busy}
-              leftSection={<Mail />}
-            >
-              {sent ? "Confirmă codul" : "Primește codul"}
-            </Button>
-            {sent && (
-              <Button variant="subtle" onClick={() => S(false)}>
-                Schimbă e-mailul sau retrimite
-              </Button>
-            )}
-            {error && <p role="alert">{error}</p>}
-          </form>
-        </div>
-      </div>
-    </main>
-  );
-}
 type Data = {
   member: Member;
   homes: Home[];
@@ -168,19 +63,21 @@ async function load(id: string): Promise<Data> {
   };
 }
 function App() {
-  const [session, S] = useState<Session | null | undefined>(undefined),
-    [data, D] = useState<Data>(),
-    [error, X] = useState(""),
-    [revision, R] = useState(0),
-    [search, Q] = useState(""),
-    [install, I] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const [session, setSession] = useState<Session | null | undefined>(undefined),
+    [loaded, setData] = useState<Data>(),
+    [error, setError] = useState(""),
+    [revision, setRevision] = useState(0),
+    [search, setSearch] = useState(""),
+    [install, setInstall] = useState<{ prompt: () => Promise<void> } | null>(
+      null,
+    );
   useEffect(() => {
-    Q(location.search);
-    const pop = () => Q(location.search);
+    setSearch(location.search);
+    const pop = () => setSearch(location.search);
     const offer = (event: Event) => {
       if ("prompt" in event && typeof event.prompt === "function") {
         event.preventDefault();
-        I({
+        setInstall({
           prompt: async () => {
             if ("prompt" in event && typeof event.prompt === "function")
               await event.prompt();
@@ -192,24 +89,33 @@ function App() {
     window.addEventListener("popstate", pop);
     const {
       data: { subscription },
-    } = db.auth.onAuthStateChange((_event, s) => S(s));
+    } = db.auth.onAuthStateChange((_event, s) => setSession(s));
     return () => {
       subscription.unsubscribe();
       window.removeEventListener("popstate", pop);
       window.removeEventListener("beforeinstallprompt", offer);
     };
   }, []);
+  const content = useRef<HTMLDivElement>(null);
+  const accountReturn = useRef("");
   const go = (params: Record<string, string> = {}) => {
-    const dest = new URLSearchParams(params).toString();
+    const next = new URLSearchParams(params);
+    const previousSearch = new URLSearchParams(location.search);
+    const selectedPeriod = previousSearch.get("period");
+    if (!next.has("period") && selectedPeriod)
+      next.set("period", selectedPeriod);
+    const dest = next.toString();
     history.pushState(null, "", dest ? "/?" + dest : "/");
-    Q(location.search);
-    X("");
+    setSearch(location.search);
+    setError("");
+    if (!("period" in params) || "page" in params || "home" in params)
+      content.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   };
-  const refresh = () => R((x) => x + 1);
+  const refresh = () => setRevision((x) => x + 1);
   useEffect(() => {
     if (!session) {
-      D(undefined);
+      setData(undefined);
       return;
     }
     let active = true;
@@ -219,15 +125,15 @@ function App() {
         if (invite) {
           checked(await db.rpc("join_home", { invite }));
           history.replaceState(null, "", "/");
-          Q("");
+          setSearch("");
         }
         const next = await load(id);
         if (active) {
-          D(next);
-          X("");
+          setData(next);
+          setError("");
         }
       } catch (err) {
-        if (active) X(String(err));
+        if (active) setError(String(err));
       }
     }
     void run(session.user.id);
@@ -235,6 +141,7 @@ function App() {
       active = false;
     };
   }, [session?.user.id, revision]);
+  const data = loaded?.member.id === session?.user.id ? loaded : undefined;
   const params = new URLSearchParams(search),
     page = params.get("page"),
     month = params.get("month"),
@@ -245,278 +152,364 @@ function App() {
     );
   const current = previous(localDay()),
     period = params.get("period") ?? current;
-  function progress(h: string, m: string) {
-    const list = required(data?.sets ?? [], h, m);
-    const n = list.filter((k) =>
-      data?.readings.some(
-        (r) => r.home === h && r.month === m && r.meter === k,
-      ),
-    ).length;
-    return (
-      <span className={n === list.length && n ? "done" : "progress"}>
-        {n === list.length && n ? (
-          <>
-            <CircleCheck size={18} /> Completat
-          </>
-        ) : (
-          n + " din " + list.length + " contoare"
-        )}
-      </span>
+  function saved(reading: Reading) {
+    setData(
+      (old) =>
+        old && {
+          ...old,
+          readings: [
+            ...old.readings.filter(
+              (r) =>
+                !(
+                  r.home === reading.home &&
+                  r.month === reading.month &&
+                  r.meter === reading.meter
+                ),
+            ),
+            reading,
+          ],
+        },
     );
+    refresh();
   }
+  async function homeSaved(id: string) {
+    if (!session) return;
+    try {
+      const updated = await load(session.user.id);
+      setData(updated);
+      go({ page: "setup", home: id });
+    } catch {
+      go({ page: "setup", home: id });
+      refresh();
+    }
+  }
+  const inAccount = page === "account";
+  useEffect(() => {
+    const title = inAccount
+      ? "Contul meu"
+      : page === "users"
+        ? "Utilizatori"
+        : page === "logs"
+          ? "Jurnal"
+          : home?.name || (isAdmin ? "Locuințe" : "");
+    document.title = title ? title + " · Indexel" : "Indexel";
+  }, [inAccount, page, home?.name, isAdmin]);
   return (
     <>
-      <header>
+      <header className="app-header">
         <div className="bar">
-          <span className="brand">
+          {session && (
+            <a className="skip-link" href="#workspace-content">
+              Sari la conținut
+            </a>
+          )}
+          <a
+            className="brand"
+            href="/"
+            aria-label="Indexel · Pagina principală"
+            onClick={(e) => {
+              if (!session || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                return;
+              e.preventDefault();
+              go();
+            }}
+          >
             <span className="brand-icon">
               <Gauge aria-hidden="true" />
             </span>
             Indexel
-          </span>
+          </a>
           <div className="header-actions">
             <AppearanceMenu />
             {session && (
               <button
                 className="utility-button account"
-                onClick={() => go({ page: "account" })}
+                aria-current={inAccount ? "page" : undefined}
+                onClick={() => {
+                  if (!inAccount) {
+                    accountReturn.current = search;
+                    go({ page: "account" });
+                  }
+                }}
               >
-                <UserRound /> Cont
+                <UserRound size={20} aria-hidden="true" /> Cont
               </button>
             )}
           </div>
         </div>
       </header>
       {session === undefined ? (
-        <main>Se încarcă…</main>
-      ) : !session ? (
-        <Login />
-      ) : (
         <main>
-          {error && (
-            <div role="alert">
-              {error}{" "}
-              <button
-                onClick={() => {
-                  if (new URLSearchParams(location.search).has("invite")) go();
-                  refresh();
-                }}
-              >
-                Reîncearcă
-              </button>
-            </div>
-          )}
-          {!data ? (
-            !error && "Se încarcă…"
-          ) : page === "account" ? (
-            <>
-              <Back onClick={() => go()} />
-              <h1>Contul meu</h1>
-              <p>{data.member.email}</p>
-              {data.member.active && (
-                <div className="setting-row">
-                  <Switch
-                    size="lg"
-                    label="Primesc remindere prin e-mail"
-                    checked={data.member.reminders}
-                    onChange={async (e) => {
-                      try {
-                        checked(
-                          await db.rpc("set_reminders", {
-                            enabled: e.target.checked,
-                          }),
-                        );
-                        refresh();
-                      } catch (err) {
-                        X(String(err));
-                      }
-                    }}
-                  />
-                </div>
-              )}
-              {install ? (
-                <Button
-                  onClick={async () => {
-                    await install.prompt();
-                    I(null);
-                  }}
+          <Loading />
+        </main>
+      ) : !session ? (
+        <Login invited={params.has("invite")} />
+      ) : (
+        <main className={"workspace" + (isAdmin ? " admin-workspace" : "")}>
+          {isAdmin && (
+            <nav className="admin-nav" aria-label="Administrare">
+              {[
+                { label: "Locuințe", Icon: House, value: "" },
+                { label: "Utilizatori", Icon: Users, value: "users" },
+                { label: "Jurnal", Icon: History, value: "logs" },
+              ].map(({ label, Icon, value }) => (
+                <button
+                  key={label}
+                  aria-current={
+                    (page === "setup" ? "" : (page ?? "")) === value
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => go(value ? { page: value } : {})}
                 >
-                  Instalează Indexel
-                </Button>
-              ) : (
+                  <Icon size={20} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          )}
+          <div
+            className="workspace-body"
+            id="workspace-content"
+            ref={content}
+            tabIndex={-1}
+          >
+            {error && (
+              <div role="alert" className="load-error">
                 <p>
-                  Pentru instalare, alege „Adaugă pe ecranul principal” din
-                  meniul browserului sau din Partajare pe iPhone.
+                  {params.has("invite")
+                    ? "Nu am putut deschide invitația. Verifică dacă ai primit cel mai recent link."
+                    : error}
                 </p>
-              )}
-              <Button variant="light" onClick={() => db.auth.signOut()}>
-                Deconectare
-              </Button>
-            </>
-          ) : !data.member.active ? (
-            <p>Accesul tău este retras. Contactează administratorul.</p>
-          ) : (
-            <>
-              {isAdmin && (
-                <nav className="admin-nav" aria-label="Administrare">
-                  {[
-                    ["Locuințe", House, ""],
-                    ["Utilizatori", Users, "users"],
-                    ["Jurnal", History, "logs"],
-                  ].map(
-                    ([label, Icon, val]) =>
-                      typeof Icon !== "string" && (
-                        <button
-                          key={String(label)}
-                          aria-current={
-                            (page ?? "") === val ? "page" : undefined
-                          }
-                          onClick={() => go(val ? { page: String(val) } : {})}
-                        >
-                          <Icon size={20} />
-                          {String(label)}
-                        </button>
-                      ),
+                <div className="actions">
+                  <Button variant="light" onClick={refresh}>
+                    Reîncearcă
+                  </Button>
+                  {params.has("invite") && (
+                    <Button
+                      variant="subtle"
+                      onClick={() => {
+                        go();
+                        refresh();
+                      }}
+                    >
+                      Mergi la contul tău
+                    </Button>
                   )}
-                </nav>
-              )}
-              {isAdmin && (page === "users" || page === "logs") ? (
-                <Admin page={page} homes={data.homes} onChange={refresh} />
-              ) : isAdmin && page === "setup" ? (
+                </div>
+              </div>
+            )}
+            {!data ? (
+              !error && <Loading />
+            ) : inAccount ? (
+              <>
+                <Back
+                  label="Înapoi"
+                  onClick={() =>
+                    go(
+                      Object.fromEntries(
+                        new URLSearchParams(accountReturn.current),
+                      ),
+                    )
+                  }
+                />
+                <Account
+                  member={data.member}
+                  install={install}
+                  onInstall={() => setInstall(null)}
+                  onPreference={(enabled) =>
+                    setData(
+                      (old) =>
+                        old && {
+                          ...old,
+                          member: { ...old.member, reminders: enabled },
+                        },
+                    )
+                  }
+                />
+              </>
+            ) : !data.member.active ? (
+              <div className="empty-panel">
+                <UserRound />
+                <p>Accesul tău este retras. Contactează administratorul.</p>
+              </div>
+            ) : isAdmin && (page === "users" || page === "logs") ? (
+              <Admin page={page} homes={data.homes} onChange={refresh} />
+            ) : isAdmin && page === "setup" && (!params.has("home") || home) ? (
+              <>
+                <Back label="Locuințe" onClick={() => go()} />
                 <HomeForm
+                  key={home?.id ?? "new"}
                   home={home}
                   sets={data.sets}
-                  done={() => {
-                    refresh();
-                    go();
-                  }}
+                  done={homeSaved}
                 />
-              ) : home ? (
+              </>
+            ) : home ? (
+              month && months(home.first_month).includes(month) ? (
                 <>
-                  {month && months(home.first_month).includes(month) ? (
-                    <>
-                      <Back onClick={() => go({ home: home.id })} />
-                      <Report
-                        key={home.id + month}
-                        {...{ home, month }}
-                        meters={required(data.sets, home.id, month)}
-                        readings={data.readings.filter(
-                          (r) => r.home === home.id && r.month === month,
-                        )}
-                        refresh={refresh}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      {isAdmin && <Back onClick={() => go()} />}
-                      <div className="eyebrow">
-                        <House size={18} /> Locuința
-                      </div>
-                      <h1>{home.name}</h1>
-                      <p>{home.address}</p>
-                      {isAdmin && (
-                        <Button
-                          variant="light"
-                          leftSection={<Settings2 />}
-                          onClick={() => go({ page: "setup", home: home.id })}
-                        >
-                          Setări și invitație
-                        </Button>
-                      )}
-                      <h2 className="section-title">Rapoarte lunare</h2>
-                      {months(home.first_month).map((m) => (
-                        <button
-                          className="card"
-                          key={m}
-                          onClick={() => go({ home: home.id, month: m })}
-                        >
-                          <span className="calendar-icon">
-                            <CalendarDays aria-hidden="true" />
-                          </span>
-                          <span className="month-label">
-                            <strong>{monthName(m)}</strong>
-                            {progress(home.id, m)}
-                          </span>
-                          <small>
-                            {required(data.sets, home.id, m).every((k) =>
-                              data.readings.some(
-                                (r) =>
-                                  r.home === home.id &&
-                                  r.month === m &&
-                                  r.meter === k,
-                              ),
-                            )
-                              ? "Deschide"
-                              : "Continuă"}
-                          </small>
-                          <ChevronRight />
-                        </button>
-                      ))}
-                    </>
-                  )}
-                </>
-              ) : isAdmin ? (
-                <>
-                  <h1>Locuințe</h1>
-                  <div className="toolbar">
-                    <TextInput
-                      type="month"
-                      label="Luna de consum"
-                      value={period.slice(0, 7)}
-                      max={current.slice(0, 7)}
-                      onChange={(e) =>
-                        e.target.value && go({ period: e.target.value + "-01" })
-                      }
-                    />
-                    <Button
-                      leftSection={<Plus />}
-                      onClick={() => go({ page: "setup" })}
-                    >
-                      Adaugă locuință
-                    </Button>
-                  </div>
-                  {data.homes.map((h) => (
-                    <div className="panel" key={h.id}>
-                      <h2>{h.name}</h2>
-                      <p>{h.address}</p>
-                      {period >= h.first_month && progress(h.id, period)}
-                      <div className="actions">
-                        {period >= h.first_month && (
-                          <Button
-                            onClick={() => go({ home: h.id, month: period })}
-                          >
-                            Deschide raportul
-                          </Button>
-                        )}
-                        <Button
-                          variant="light"
-                          onClick={() => go({ home: h.id })}
-                        >
-                          Istoric și setări
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                  <Back
+                    label="Rapoarte lunare"
+                    onClick={() => go({ home: home.id })}
+                  />
+                  <Report
+                    key={home.id + month}
+                    home={home}
+                    month={month}
+                    meters={required(data.sets, home.id, month)}
+                    readings={data.readings.filter(
+                      (r) => r.home === home.id && r.month === month,
+                    )}
+                    onSaved={saved}
+                  />
                 </>
               ) : (
                 <>
-                  <h1>Acces la locuință</h1>
-                  <p>
-                    Deschide linkul de înregistrare primit de la administrator.
-                  </p>
+                  {isAdmin && <Back label="Locuințe" onClick={() => go()} />}
+                  <HomeReports
+                    home={home}
+                    sets={data.sets}
+                    readings={data.readings}
+                    isAdmin={!!isAdmin}
+                    go={go}
+                  />
                 </>
-              )}
-            </>
-          )}
+              )
+            ) : isAdmin ? (
+              <HomesDashboard
+                homes={data.homes}
+                sets={data.sets}
+                readings={data.readings}
+                period={period}
+                go={go}
+              />
+            ) : (
+              <>
+                <h1>Acces la locuință</h1>
+                <p>
+                  Deschide linkul de invitație primit de la administrator pentru
+                  a vedea rapoartele locuinței tale.
+                </p>
+              </>
+            )}
+          </div>
         </main>
       )}
     </>
   );
 }
-function Back({ onClick }: { onClick: () => void }) {
+function Loading() {
+  return (
+    <div role="status" className="loading">
+      <Loader size="sm" /> Se încarcă…
+    </div>
+  );
+}
+function Back({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button className="back" onClick={onClick}>
-      <ChevronLeft /> Înapoi
+      <ChevronLeft size={19} aria-hidden="true" />
+      {label}
     </button>
+  );
+}
+function Account({
+  member,
+  install,
+  onInstall,
+  onPreference,
+}: {
+  member: Member;
+  install: { prompt: () => Promise<void> } | null;
+  onInstall: () => void;
+  onPreference: (enabled: boolean) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const standalone = window.matchMedia("(display-mode: standalone)").matches;
+  return (
+    <>
+      <h1>Contul meu</h1>
+      <div className="account-identity">
+        <span className="building-icon">
+          <UserRound />
+        </span>
+        <div>
+          <strong>{member.email}</strong>
+          <p>{member.role === "admin" ? "Administrator" : "Chiriaș"}</p>
+        </div>
+      </div>
+      {member.active && member.role === "tenant" && (
+        <section className="panel account-panel">
+          <h2>
+            <Bell aria-hidden="true" /> Notificări
+          </h2>
+          <Switch
+            size="lg"
+            label="Primesc remindere prin e-mail"
+            disabled={busy}
+            checked={member.reminders}
+            onChange={async (e) => {
+              const enabled = e.currentTarget.checked;
+              setBusy(true);
+              setError("");
+              try {
+                checked(await db.rpc("set_reminders", { enabled }));
+                onPreference(enabled);
+              } catch {
+                setError("Setarea nu a fost salvată. Încearcă din nou.");
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+          <p>
+            Trimitem un e-mail pe 3, apoi zilnic între 6 și 9, dacă mai ai
+            contoare de completat.
+          </p>
+        </section>
+      )}
+      {!standalone && (
+        <section className="panel account-panel">
+          <h2>
+            <Download aria-hidden="true" /> Instalare
+          </h2>
+          {install ? (
+            <Button
+              variant="light"
+              onClick={async () => {
+                try {
+                  await install.prompt();
+                  onInstall();
+                } catch {
+                  setError(
+                    "Instalarea nu a reușit. Încearcă din meniul browserului.",
+                  );
+                }
+              }}
+            >
+              Instalează Indexel
+            </Button>
+          ) : (
+            <p>
+              Alege „Adaugă pe ecranul principal” din meniul browserului sau din
+              meniul Partajare pe iPhone.
+            </p>
+          )}
+        </section>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <Button
+        variant="subtle"
+        leftSection={<LogOut size={18} />}
+        onClick={async () => {
+          const result = await db.auth.signOut();
+          if (result.error)
+            setError("Deconectarea nu a reușit. Încearcă din nou.");
+        }}
+      >
+        Deconectare
+      </Button>
+    </>
   );
 }

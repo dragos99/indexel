@@ -12,7 +12,7 @@ Folosește Node 24, rulează `npm ci`, completează `.env.local` după `.env.exa
 - În Supabase Auth setează Site URL la originea de producție și activează autentificarea prin e-mail. Folosește SMTP personalizat: gazdă `smtp.resend.com`, port 465, utilizator `resend`, parolă cheia Resend și expeditor de pe domeniul verificat. Include codul `{{ .Token }}` în ambele șabloane **Confirm signup** și **Magic link**. E-mailul de autentificare și preferința pentru remindere sunt independente.
 - După prima autentificare verificată, atribuie manual în Supabase rolul `admin` propriului rând din `public.members`. Ceilalți administratori se gestionează din pagina Utilizatori.
 - Creează un bucket R2 privat. Limitează cheia API la citire/scriere în acel bucket. În CORS permite originea aplicației, metodele GET, HEAD și PUT și headerele Content-Type, Content-Length și If-None-Match.
-- Adminul copiază invitația din Locuințe → Istoric și setări → Setări și invitație. Fiecare chiriaș își confirmă e-mailul, iar contul rămâne asociat locuinței. La plecare, dezactivează contul în Utilizatori și regenerează linkul comun.
+- Adminul copiază invitația din Locuințe → Invită chiriași → Copiază linkul. Fiecare chiriaș își confirmă e-mailul, iar contul rămâne asociat locuinței. La plecare, dezactivează contul în Utilizatori și regenerează linkul comun.
 - Migrarea din `backend/supabase/migrations` definește modelul și regulile de acces. Datele reale ale locuințelor se introduc privat.
 - Cronul apelează `/api/reminders` pe 3, 6, 7, 8 și 9, la 08 UTC. Resend deduplică încercările din aceeași zi. După o eroare temporară, jobul poate fi reluat în aceeași zi din Vercel. Un răspuns 503 indică cel puțin o trimitere nereușită.
 
