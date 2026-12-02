@@ -4,14 +4,21 @@ export const db = createClient<Database>(
   import.meta.env.VITE_SUPABASE_URL,
   import.meta.env.VITE_SUPABASE_KEY,
 );
-export async function photoApi(data: Record<string, unknown>) {
+export async function photoApi(
+  data: Record<string, unknown>,
+  expectedMemberId?: string,
+) {
   const {
     data: { session },
   } = await db.auth.getSession();
+  if (!session || (expectedMemberId && session.user.id !== expectedMemberId))
+    throw new Error(
+      "Sesiunea s-a schimbat. Autentifică-te din nou pentru a salva.",
+    );
   const r = await fetch("/api/photos", {
     method: "POST",
     headers: {
-      Authorization: "Bearer " + session?.access_token,
+      Authorization: "Bearer " + session.access_token,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(data),
@@ -53,4 +60,13 @@ export async function rpc(
       throw new Error("Locuința nu a putut fi identificată.");
     return homeId;
   }
+}
+
+export function downloadPhotoFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }

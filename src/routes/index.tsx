@@ -36,7 +36,7 @@ async function loadReadings() {
       checked(
         await db
           .from("readings")
-          .select("*")
+          .select("home,month,meter,photo,value::text")
           .order("home")
           .order("month")
           .order("meter")
@@ -153,24 +153,23 @@ function App() {
   const current = previous(localDay()),
     period = params.get("period") ?? current;
   function saved(reading: Reading) {
-    setData(
-      (old) =>
-        old && {
-          ...old,
-          readings: [
-            ...old.readings.filter(
-              (r) =>
-                !(
-                  r.home === reading.home &&
-                  r.month === reading.month &&
-                  r.meter === reading.meter
-                ),
-            ),
-            reading,
-          ],
-        },
-    );
-    refresh();
+    setData((old) => {
+      if (!old || old.member.id !== session?.user.id) return old;
+      return {
+        ...old,
+        readings: [
+          ...old.readings.filter(
+            (r) =>
+              !(
+                r.home === reading.home &&
+                r.month === reading.month &&
+                r.meter === reading.meter
+              ),
+          ),
+          reading,
+        ],
+      };
+    });
   }
   async function homeSaved(id: string) {
     if (!session) return;
@@ -353,7 +352,8 @@ function App() {
                     onClick={() => go({ home: home.id })}
                   />
                   <Report
-                    key={home.id + month}
+                    key={data.member.id + home.id + month}
+                    memberId={data.member.id}
                     home={home}
                     month={month}
                     meters={required(data.sets, home.id, month)}
@@ -361,6 +361,10 @@ function App() {
                       (r) => r.home === home.id && r.month === month,
                     )}
                     onSaved={saved}
+                    onDone={() => {
+                      go({ home: home.id });
+                      refresh();
+                    }}
                   />
                 </>
               ) : (

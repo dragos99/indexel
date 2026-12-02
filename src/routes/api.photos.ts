@@ -92,16 +92,15 @@ export const Route = createFileRoute("/api/photos")({
             );
             return Response.json({ url, key: path });
           }
-          const reading = checked(
-            await user
-              .from("readings")
-              .select("photo")
-              .eq("home", home)
-              .eq("month", month)
-              .eq("meter", meter)
-              .maybeSingle(),
-          );
-          if (action === "view" && reading) {
+          const scopedReading = user
+            .from("readings")
+            .select("photo")
+            .eq("home", home)
+            .eq("month", month)
+            .eq("meter", meter);
+          if (action === "view") {
+            const reading = checked(await scopedReading.maybeSingle());
+            if (!reading) throw new Error("Fotografia nu este disponibilă.");
             return Response.json({
               url: await getSignedUrl(
                 client,
@@ -119,6 +118,15 @@ export const Route = createFileRoute("/api/photos")({
             !/^\d{1,13}([.]\d{1,3})?$/.test(amount)
           )
             throw new Error("Index sau fotografie invalidă.");
+          // A connection can drop after the database commits. A retry of that exact
+          // reading should acknowledge it without writing a second audit event.
+          const alreadySaved = checked(
+            await scopedReading
+              .eq("photo", key)
+              .filter("value", "eq", amount)
+              .maybeSingle(),
+          );
+          if (alreadySaved) return Response.json({ ok: true });
           const head = await client.send(
             new HeadObjectCommand({ Bucket: bucket, Key: key }),
           );

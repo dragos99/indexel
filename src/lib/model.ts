@@ -1,7 +1,8 @@
 import type { Tables, Enums } from "./database.types";
 export type Meter = Enums<"meter">;
 export type Home = Tables<"homes">;
-export type Reading = Tables<"readings">;
+// Preserve all 16 decimal digits when PostgREST returns the reading.
+export type Reading = Omit<Tables<"readings">, "value"> & { value: string };
 export type Member = Tables<"members">;
 export type MeterSet = Tables<"meter_sets">;
 export const names: Record<Meter, string> = {
@@ -15,6 +16,16 @@ export const names: Record<Meter, string> = {
 export const meters = Object.keys(names).filter((x): x is Meter => x in names);
 export function unit(m: Meter) {
   return m === "electric" ? "kWh" : "m³";
+}
+export function canonicalAmount(amount: string) {
+  const [whole, fraction = ""] = String(amount).split(".");
+  const decimals = fraction.replace(/0+$/, "");
+  return whole.replace(/^0+(?=\d)/, "") + (decimals ? "." + decimals : "");
+}
+export function formatAmount(amount: string) {
+  const [whole, fraction] = canonicalAmount(amount).split(".");
+  const grouped = Number(whole).toLocaleString("ro-RO");
+  return fraction ? grouped + "," + fraction : grouped;
 }
 export function monthName(month: string) {
   return new Intl.DateTimeFormat("ro-RO", {
