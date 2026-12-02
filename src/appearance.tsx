@@ -15,7 +15,6 @@ const modes = [
 export function AppearanceMenu() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const effective = useComputedColorScheme("light");
-  const Icon = effective === "dark" ? Moon : Sun;
 
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -36,7 +35,8 @@ export function AppearanceMenu() {
           aria-label="Alege tema"
           title="Alege tema"
         >
-          <Icon aria-hidden="true" size={22} />
+          <Sun aria-hidden="true" size={22} className="mantine-dark-hidden" />
+          <Moon aria-hidden="true" size={22} className="mantine-light-hidden" />
         </button>
       </Menu.Target>
       <Menu.Dropdown>
