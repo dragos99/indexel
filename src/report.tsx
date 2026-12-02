@@ -166,6 +166,14 @@ function MeterForm({
     [msg, M] = useState(""),
     [preview, P] = useState("");
   const Icon = meter === "electric" ? Zap : meter === "gas" ? Flame : Droplets;
+  function selectPhoto(event: React.ChangeEvent<HTMLInputElement>) {
+    const selected = event.currentTarget.files?.[0];
+    if (selected) {
+      F(selected);
+      M("");
+    }
+    event.currentTarget.value = "";
+  }
   return (
     <section className="panel">
       <div className="meterTitle">
@@ -179,6 +187,10 @@ function MeterForm({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            if (!file && !reading?.photo) {
+              M("Fă o poză sau alege o fotografie din galerie.");
+              return;
+            }
             B(true);
             M("");
             try {
@@ -232,20 +244,17 @@ function MeterForm({
             value={value}
             onChange={(e) => V(e.target.value)}
           />
-          <label className="pick">
-            <Camera />{" "}
-            {file
-              ? file.name
-              : reading
-                ? "Schimbă fotografia"
-                : "Adaugă fotografia"}
-            <input
-              type="file"
-              accept="image/*"
-              required={!reading}
-              onChange={(e) => F(e.target.files?.[0] ?? null)}
-            />
-          </label>
+          <div className="photo-options" role="group" aria-label={"Fotografie · " + names[meter]}>
+            <label className="pick">
+              <Camera aria-hidden="true" /> Fă o poză
+              <input type="file" accept="image/*" capture="environment" disabled={busy} onChange={selectPhoto} />
+            </label>
+            <label className="pick">
+              <ImageIcon aria-hidden="true" /> Alege din galerie
+              <input type="file" accept="image/*" disabled={busy} onChange={selectPhoto} />
+            </label>
+          </div>
+          {file && <span role="status">Fotografie selectată: {file.name}</span>}
           <Button type="submit" loading={busy}>
             Salvează contorul
           </Button>

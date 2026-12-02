@@ -212,6 +212,11 @@ nav {
   font-size: 1.8rem;
   font-weight: 650;
 }
+.photo-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+}
 .pick {
   position: relative;
   min-height: 56px;
