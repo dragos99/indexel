@@ -59,6 +59,7 @@ export const Route = createFileRoute("/api/photos")({
           const bucket = env("R2_BUCKET"),
             client = new S3Client({
               region: "auto",
+              requestChecksumCalculation: "WHEN_REQUIRED",
               endpoint:
                 "https://" + env("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
               credentials: {

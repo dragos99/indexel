@@ -64,7 +64,9 @@ function Login() {
               checked(
                 await db.auth.signInWithOtp({
                   email,
-                  options: { emailRedirectTo: location.origin },
+                  options: {
+                    emailRedirectTo: location.origin + location.search,
+                  },
                 }),
               );
               S(true);
@@ -115,12 +117,30 @@ type Data = {
   sets: MeterSet[];
   readings: Reading[];
 };
+async function loadReadings() {
+  const pageSize = 500;
+  const readings: Reading[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page =
+      checked(
+        await db
+          .from("readings")
+          .select("*")
+          .order("home")
+          .order("month")
+          .order("meter")
+          .range(offset, offset + pageSize - 1),
+      ) ?? [];
+    readings.push(...page);
+    if (page.length < pageSize) return readings;
+  }
+}
 async function load(id: string): Promise<Data> {
   const [member, homes, sets, readings] = await Promise.all([
     db.from("members").select("*").eq("id", id).single(),
     db.from("homes").select("*").order("name"),
     db.from("meter_sets").select("*"),
-    db.from("readings").select("*").order("month", { ascending: false }),
+    loadReadings(),
   ]);
   const m = checked(member);
   if (!m) throw Error("Profil indisponibil.");
@@ -128,7 +148,7 @@ async function load(id: string): Promise<Data> {
     member: m,
     homes: checked(homes) ?? [],
     sets: checked(sets) ?? [],
-    readings: checked(readings) ?? [],
+    readings,
   };
 }
 function App() {
@@ -391,6 +411,18 @@ function App() {
                             <strong>{monthName(m)}</strong>
                             {progress(home.id, m)}
                           </span>
+                          <small>
+                            {required(data.sets, home.id, m).every((k) =>
+                              data.readings.some(
+                                (r) =>
+                                  r.home === home.id &&
+                                  r.month === m &&
+                                  r.meter === k,
+                              ),
+                            )
+                              ? "Deschide"
+                              : "Continuă"}
+                          </small>
                           <ChevronRight />
                         </button>
                       ))}
