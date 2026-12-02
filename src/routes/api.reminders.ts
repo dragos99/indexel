@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Resend } from "resend";
 import { env, service } from "../lib/server";
+import { deliverReportConfirmations } from "../lib/report-confirmations";
 import { localDay, previous, required, checked } from "../lib/model";
 export const Route = createFileRoute("/api/reminders")({
   server: {
@@ -14,8 +15,12 @@ export const Route = createFileRoute("/api/reminders")({
           return new Response("Acces interzis", { status: 401 });
         const day = localDay(),
           month = previous(day);
+        const confirmations = await deliverReportConfirmations();
         if (![3, 6, 7, 8, 9].includes(Number(day.slice(-2))))
-          return Response.json({ sent: 0 });
+          return Response.json(
+            { sent: 0, confirmations },
+            { status: confirmations.failed ? 503 : 200 },
+          );
         const db = service(),
           resend = new Resend(env("RESEND_API_KEY"));
         const members =
@@ -93,7 +98,10 @@ export const Route = createFileRoute("/api/reminders")({
             failed++;
           }
         }
-        return Response.json({ sent, failed }, { status: failed ? 503 : 200 });
+        return Response.json(
+          { sent, failed, confirmations },
+          { status: failed || confirmations.failed ? 503 : 200 },
+        );
       },
     },
   },

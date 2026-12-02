@@ -1,4 +1,4 @@
 {
   "buildCommand": "npm run build",
-  "crons": [{ "path": "/api/reminders", "schedule": "0 8 3,6-9 * *" }]
+  "crons": [{ "path": "/api/reminders", "schedule": "0 8 * * *" }]
 }

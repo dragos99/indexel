@@ -13,6 +13,7 @@ Folosește Node 24, rulează `npm ci`, completează `.env.local` după `.env.exa
 - După prima autentificare verificată, atribuie manual în Supabase rolul `admin` propriului rând din `public.members`. Ceilalți administratori se gestionează din pagina Utilizatori.
 - Creează un bucket R2 privat. Limitează cheia API la citire/scriere în acel bucket. În CORS permite originea aplicației, metodele GET, HEAD și PUT și headerele Content-Type, Content-Length și If-None-Match.
 - Adminul copiază invitația din Locuințe → Invită chiriași → Copiază linkul. Fiecare chiriaș își confirmă e-mailul, iar contul rămâne asociat locuinței. La plecare, dezactivează contul în Utilizatori și regenerează linkul comun.
-- Migrarea din `backend/supabase/migrations` definește modelul și regulile de acces. Datele reale ale locuințelor se introduc privat.
-- Cronul apelează `/api/reminders` pe 3, 6, 7, 8 și 9, la 08 UTC. Resend deduplică încercările din aceeași zi. După o eroare temporară, jobul poate fi reluat în aceeași zi din Vercel. Un răspuns 503 indică cel puțin o trimitere nereușită.
+- Migrările din `backend/supabase/migrations` se aplică în ordine și definesc modelul, regulile de acces și confirmările prin e-mail. Datele reale ale locuințelor se introduc privat.
+- La completarea raportului, fiecare administrator activ și fiecare chiriaș activ al locuinței primește individual o confirmare cu luna, adresa și linkul raportului. Confirmarea este independentă de preferința pentru remindere.
+- Cronul apelează `/api/reminders` zilnic la 08 UTC pentru a relua confirmările rămase în așteptare. Reminderele pentru rapoarte incomplete se trimit pe 3, 6, 7, 8 și 9. Resend deduplică încercările din aceeași zi. După o eroare temporară, jobul poate fi reluat în aceeași zi din Vercel. Un răspuns 503 indică cel puțin o trimitere nereușită.
 

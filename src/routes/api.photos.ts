@@ -7,6 +7,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env, scoped } from "../lib/server";
+import { acknowledgeReading } from "../lib/report-confirmations";
 import {
   checked,
   meters,
@@ -126,7 +127,7 @@ export const Route = createFileRoute("/api/photos")({
               .filter("value", "eq", amount)
               .maybeSingle(),
           );
-          if (alreadySaved) return Response.json({ ok: true });
+          if (alreadySaved) return acknowledgeReading(request, home, month);
           const head = await client.send(
             new HeadObjectCommand({ Bucket: bucket, Key: key }),
           );
@@ -158,7 +159,7 @@ export const Route = createFileRoute("/api/photos")({
             },
           );
           if (!response.ok) throw new Error((await response.json()).message);
-          return Response.json({ ok: true });
+          return acknowledgeReading(request, home, month);
         } catch (error) {
           return Response.json(
             {
