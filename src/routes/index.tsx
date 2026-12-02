@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Button, TextInput } from "@mantine/core";
+import { Button, Switch, TextInput } from "@mantine/core";
 import {
   Gauge,
+  Droplet,
   Mail,
   House,
   UserRound,
@@ -26,6 +27,7 @@ import {
   localDay,
 } from "../lib/model";
 import type { Home, Reading, MeterSet, Member } from "../lib/model";
+import { AppearanceMenu } from "../appearance";
 import { Report } from "../report";
 import { Admin, HomeForm } from "../admin";
 export const Route = createFileRoute("/")({ component: App });
@@ -37,77 +39,91 @@ function Login() {
     [error, X] = useState("");
   return (
     <main className="welcome">
-      <div className="mark">
-        <Gauge size={54} />
+      <div className="login-card">
+        <div className="instrument-art" aria-hidden="true">
+          <div className="instrument-pipe" />
+          <div className="instrument-dial">
+            <i className="dial-ticks" />
+            <Droplet />
+            <i className="dial-hand" />
+          </div>
+        </div>
+        <div className="login-content">
+          <h1>Intră în Indexel</h1>
+          <p>
+            {sent
+              ? "Introdu codul primit pe e-mail."
+              : "Introdu adresa de e-mail pentru a primi un cod de acces."}
+          </p>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              B(true);
+              X("");
+              try {
+                if (sent) {
+                  checked(
+                    await db.auth.verifyOtp({
+                      email,
+                      token: code.trim(),
+                      type: "email",
+                    }),
+                  );
+                } else {
+                  checked(
+                    await db.auth.signInWithOtp({
+                      email,
+                      options: {
+                        emailRedirectTo: location.origin + location.search,
+                      },
+                    }),
+                  );
+                  S(true);
+                }
+              } catch (err) {
+                X(String(err));
+              } finally {
+                B(false);
+              }
+            }}
+          >
+            {sent ? (
+              <TextInput
+                label={"Cod trimis la " + email}
+                required
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                value={code}
+                onChange={(e) => C(e.target.value)}
+              />
+            ) : (
+              <TextInput
+                type="email"
+                label="Adresa de e-mail"
+                autoComplete="email"
+                placeholder="nume@exemplu.ro"
+                required
+                value={email}
+                onChange={(e) => E(e.target.value)}
+              />
+            )}
+            <Button
+              type="submit"
+              fullWidth
+              loading={busy}
+              leftSection={<Mail />}
+            >
+              {sent ? "Confirmă codul" : "Primește codul"}
+            </Button>
+            {sent && (
+              <Button variant="subtle" onClick={() => S(false)}>
+                Schimbă e-mailul sau retrimite
+              </Button>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </form>
+        </div>
       </div>
-      <h1>Intră în Indexel</h1>
-      <p>
-        {sent
-          ? "Introdu codul primit pe e-mail."
-          : "Contoarele locuinței tale, într-un singur loc."}
-      </p>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          B(true);
-          X("");
-          try {
-            if (sent) {
-              checked(
-                await db.auth.verifyOtp({
-                  email,
-                  token: code.trim(),
-                  type: "email",
-                }),
-              );
-            } else {
-              checked(
-                await db.auth.signInWithOtp({
-                  email,
-                  options: {
-                    emailRedirectTo: location.origin + location.search,
-                  },
-                }),
-              );
-              S(true);
-            }
-          } catch (err) {
-            X(String(err));
-          } finally {
-            B(false);
-          }
-        }}
-      >
-        {sent ? (
-          <TextInput
-            label={"Cod trimis la " + email}
-            required
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            value={code}
-            onChange={(e) => C(e.target.value)}
-          />
-        ) : (
-          <TextInput
-            type="email"
-            label="Adresa de e-mail"
-            autoComplete="email"
-            placeholder="nume@exemplu.ro"
-            required
-            value={email}
-            onChange={(e) => E(e.target.value)}
-          />
-        )}
-        <Button type="submit" fullWidth loading={busy} leftSection={<Mail />}>
-          {sent ? "Confirmă codul" : "Primește codul"}
-        </Button>
-        {sent && (
-          <Button variant="subtle" onClick={() => S(false)}>
-            Schimbă e-mailul sau retrimite
-          </Button>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </form>
     </main>
   );
 }
@@ -253,14 +269,22 @@ function App() {
       <header>
         <div className="bar">
           <span className="brand">
-            <Gauge />
+            <span className="brand-icon">
+              <Gauge aria-hidden="true" />
+            </span>
             Indexel
           </span>
-          {session && (
-            <button className="account" onClick={() => go({ page: "account" })}>
-              <UserRound /> Cont
-            </button>
-          )}
+          <div className="header-actions">
+            <AppearanceMenu />
+            {session && (
+              <button
+                className="utility-button account"
+                onClick={() => go({ page: "account" })}
+              >
+                <UserRound /> Cont
+              </button>
+            )}
+          </div>
         </div>
       </header>
       {session === undefined ? (
@@ -290,9 +314,10 @@ function App() {
               <h1>Contul meu</h1>
               <p>{data.member.email}</p>
               {data.member.active && (
-                <label className="row">
-                  <input
-                    type="checkbox"
+                <div className="setting-row">
+                  <Switch
+                    size="lg"
+                    label="Primesc remindere prin e-mail"
                     checked={data.member.reminders}
                     onChange={async (e) => {
                       try {
@@ -306,9 +331,8 @@ function App() {
                         X(String(err));
                       }
                     }}
-                  />{" "}
-                  Primesc remindere prin e-mail
-                </label>
+                  />
+                </div>
               )}
               {install ? (
                 <Button
@@ -334,7 +358,7 @@ function App() {
           ) : (
             <>
               {isAdmin && (
-                <nav>
+                <nav className="admin-nav" aria-label="Administrare">
                   {[
                     ["Locuințe", House, ""],
                     ["Utilizatori", Users, "users"],
@@ -399,15 +423,17 @@ function App() {
                           Setări și invitație
                         </Button>
                       )}
-                      <h2>Rapoarte lunare</h2>
+                      <h2 className="section-title">Rapoarte lunare</h2>
                       {months(home.first_month).map((m) => (
                         <button
                           className="card"
                           key={m}
                           onClick={() => go({ home: home.id, month: m })}
                         >
-                          <CalendarDays />
-                          <span>
+                          <span className="calendar-icon">
+                            <CalendarDays aria-hidden="true" />
+                          </span>
+                          <span className="month-label">
                             <strong>{monthName(m)}</strong>
                             {progress(home.id, m)}
                           </span>

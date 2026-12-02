@@ -4,17 +4,32 @@ import {
   Outlet,
   Scripts,
 } from "@tanstack/react-router";
-import { MantineProvider, createTheme } from "@mantine/core";
+import { ColorSchemeScript, MantineProvider, createTheme } from "@mantine/core";
 import "@mantine/core/styles.css";
 import "../style.css";
 const theme = createTheme({
   fontFamily: "Inter, system-ui, sans-serif",
-  primaryColor: "teal",
+  colors: {
+    evergreen: [
+      "#e6f7f1",
+      "#cceee1",
+      "#9adac1",
+      "#69c6a5",
+      "#46b28e",
+      "#249673",
+      "#147d61",
+      "#0c6c54",
+      "#0b5947",
+      "#084535",
+    ],
+  },
+  primaryColor: "evergreen",
+  primaryShade: { light: 7, dark: 7 },
   defaultRadius: "md",
   components: {
     Button: { defaultProps: { size: "lg" } },
     TextInput: { defaultProps: { size: "lg" } },
-    Select: { defaultProps: { size: "lg" } },
+    NativeSelect: { defaultProps: { size: "lg" } },
   },
 });
 export const Route = createRootRoute({
@@ -23,7 +38,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Indexel" },
-      { name: "theme-color", content: "#123b33" },
+      { name: "theme-color", content: "#ffffff" },
     ],
     links: [
       { rel: "manifest", href: "/manifest.webmanifest" },
@@ -32,12 +47,13 @@ export const Route = createRootRoute({
     ],
   }),
   component: () => (
-    <html lang="ro">
+    <html lang="ro" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <ColorSchemeScript defaultColorScheme="auto" />
       </head>
       <body>
-        <MantineProvider theme={theme}>
+        <MantineProvider theme={theme} defaultColorScheme="auto">
           <Outlet />
         </MantineProvider>
         <Scripts />

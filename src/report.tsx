@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, TextInput } from "@mantine/core";
+import { Button, Progress, TextInput } from "@mantine/core";
 import {
   Camera,
   Droplets,
@@ -69,9 +69,10 @@ export function Report({ home, month, meters, readings, refresh }: Props) {
     <>
       <div className="eyebrow">{home.name}</div>
       <h1>{monthName(month)}</h1>
-      <p>
-        {readings.length} din {meters.length} contoare completate
-      </p>
+      <div className="report-progress">
+        <p id="report-progress-label">{readings.length} din {meters.length} contoare completate</p>
+        <Progress aria-labelledby="report-progress-label" value={meters.length ? readings.length / meters.length * 100 : 0} radius="xl" size={8} />
+      </div>
       {meters.map((m) => (
         <MeterForm
           key={m}
