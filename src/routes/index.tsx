@@ -450,7 +450,7 @@ function Account({
           </h2>
           <Switch
             size="lg"
-            label="Primesc remindere prin e-mail"
+            label="Primesc remindere și confirmări prin e-mail"
             disabled={busy}
             checked={member.reminders}
             onChange={async (e) => {
@@ -469,7 +469,7 @@ function Account({
           />
           <p>
             Trimitem un e-mail pe 3, apoi zilnic între 6 și 9, dacă mai ai
-            contoare de completat.
+            contoare de completat. Când raportul este complet, primești o confirmare.
           </p>
         </section>
       )}
