@@ -24,7 +24,7 @@ import {
 import type { Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
 
-async function preparePhoto(file: Blob, maxSide = 2200) {
+async function preparePhoto(file: Blob, maxSide = 2200, rotateLeft = false) {
   const source = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -35,13 +35,19 @@ async function preparePhoto(file: Blob, maxSide = 2200) {
       maxSide / Math.max(image.naturalWidth, image.naturalHeight),
     );
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.width = rotateLeft ? height : width;
+    canvas.height = rotateLeft ? width : height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error();
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    if (rotateLeft) {
+      ctx.translate(0, width);
+      ctx.rotate(-Math.PI / 2);
+    }
+    ctx.drawImage(image, 0, 0, width, height);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(Error())),
@@ -389,19 +395,31 @@ export function MeterForm({
     try {
       const input =
         photo.size > 2_999_900 ? await preparePhoto(photo, 1500) : photo;
-      if (input.size > 2_999_900) throw Error();
-      const image = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(Error());
-        reader.readAsDataURL(input);
-      });
+      async function read(input: Blob) {
+        if (input.size > 2_999_900) throw Error();
+        const image = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(Error());
+          reader.readAsDataURL(input);
+        });
+        if (!current()) return;
+        return photoApi(
+          { action: "recognize", home, month, meter, image },
+          memberId,
+        );
+      }
       if (!current()) return;
       setRecognition(null);
-      const result = await photoApi(
-        { action: "recognize", home, month, meter, image },
-        memberId,
-      );
+      let result = await read(input);
+      if (
+        current() &&
+        result?.value === null &&
+        meter !== "gas" &&
+        meter !== "electric"
+      ) {
+        result = await read(await preparePhoto(input, 2200, true));
+      }
       if (!current() || !liveDraft.current) return;
       if (typeof result.value !== "string" || !amountPattern.test(result.value))
         throw Error();

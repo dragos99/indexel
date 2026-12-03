@@ -9,7 +9,8 @@ export async function readMeterPhoto(meter: Meter, image: unknown) {
   ) {
     throw new Error("Fotografia nu poate fi analizată.");
   }
-  if (!process.env.GROQ_API_KEY) return null;
+  if (!process.env.GROQ_API_KEY)
+    throw new Error("Citirea automată nu este disponibilă momentan.");
   const instruction =
     meter === "gas"
       ? "Gas meter: find the mechanical m³ register. Read the white digits on black wheels from left to right, stopping before the comma or the first red wheel. All red wheels are fractions, even when their digits are white. Return whole cubic metres without rounding."
@@ -53,7 +54,8 @@ export async function readMeterPhoto(meter: Meter, image: unknown) {
   )?.value;
   const pattern =
     meter === "electric" ? /^\d{1,13}(?:\.\d{1,3})?$/ : /^\d{1,13}$/;
-  return typeof value === "string" && pattern.test(value)
-    ? canonicalAmount(value)
-    : null;
+  if (value === null) return null;
+  if (typeof value !== "string" || !pattern.test(value))
+    throw new Error("Rezultat AI invalid.");
+  return canonicalAmount(value);
 }
