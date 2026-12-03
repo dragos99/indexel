@@ -1,7 +1,7 @@
 import { Authors, type Author } from "./authors";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Button, TextInput } from "@mantine/core";
+import { Button, Loader, TextInput } from "@mantine/core";
 import {
   Camera,
   ChevronDown,
@@ -157,7 +157,8 @@ export function MeterForm({
   const liveDraft = useRef(draft);
   const lastStorageWrite = useRef<string | null>(null);
   const recognitionVersion = useRef(0);
-  const [recognition, setRecognition] = useState("");
+  // null marks an active recognition request; other values are idle or feedback.
+  const [recognition, setRecognition] = useState<string | null>("");
   const interacted = useRef(false);
   const [saving, setSaving] = useState(false);
   const [preparing, setPreparing] = useState(false);
@@ -385,7 +386,6 @@ export function MeterForm({
       liveDraft.current?.photo === photo &&
       !liveDraft.current.value.trim();
     if (!current()) return;
-    setRecognition("Se citește indexul din fotografie…");
     try {
       const input =
         photo.size > 2_999_900 ? await preparePhoto(photo, 1500) : photo;
@@ -397,6 +397,7 @@ export function MeterForm({
         reader.readAsDataURL(input);
       });
       if (!current()) return;
+      setRecognition(null);
       const result = await photoApi(
         { action: "recognize", home, month, meter, image },
         memberId,
@@ -488,6 +489,9 @@ export function MeterForm({
   } else if (requiresReview(draft)) {
     status = "De confirmat";
     hint = "Verifică valoarea citită din fotografie. O poți corecta aici.";
+  } else if (recognition === null) {
+    status = "Citire automată";
+    hint = "Se citește indexul din fotografie…";
   } else if (recognition) {
     status = "Adaugă indexul";
     hint = recognition;
@@ -559,39 +563,6 @@ export function MeterForm({
               inputRef.current?.blur();
             }}
           >
-            <TextInput
-              id={"index-" + meter}
-              ref={inputRef}
-              required
-              label={"Index (" + unit(meter) + ")"}
-              inputMode="decimal"
-              autoComplete="off"
-              value={draft.value}
-              error={
-                touched && !valid && (dirty || draft.value)
-                  ? "Introdu cel mult 13 cifre, cu maximum 3 zecimale."
-                  : undefined
-              }
-              description={
-                requiresReview(draft)
-                  ? "Propunere AI · necesită confirmare"
-                  : undefined
-              }
-              onBlur={() => setTouched(true)}
-              onChange={(event) => {
-                interacted.current = true;
-                recognitionVersion.current++;
-                setRecognition("");
-                const value = event.currentTarget.value;
-                updateDraft({ ...draft, value });
-                setTouched(false);
-                setJustSaved(false);
-              }}
-            />
-            {delta && <small className="reading-delta">{delta}</small>}
-            {requiresReview(draft) && (
-              <a href="#review-ai">Verifică și confirmă</a>
-            )}
             <fieldset className="meter-photo">
               <legend>Fotografia contorului</legend>
               {photo && photoPreview && (
@@ -652,6 +623,46 @@ export function MeterForm({
                 </label>
               </div>
             </fieldset>
+            <TextInput
+              id={"index-" + meter}
+              ref={inputRef}
+              required
+              label={"Index (" + unit(meter) + ")"}
+              rightSection={
+                recognition === null ? (
+                  <Loader size={16} color="var(--accent)" aria-hidden="true" />
+                ) : undefined
+              }
+              rightSectionPointerEvents="none"
+              aria-busy={recognition === null}
+              inputMode="decimal"
+              autoComplete="off"
+              value={draft.value}
+              error={
+                touched && !valid && (dirty || draft.value)
+                  ? "Introdu cel mult 13 cifre, cu maximum 3 zecimale."
+                  : undefined
+              }
+              description={
+                requiresReview(draft)
+                  ? "Propunere AI · necesită confirmare"
+                  : undefined
+              }
+              onBlur={() => setTouched(true)}
+              onChange={(event) => {
+                interacted.current = true;
+                recognitionVersion.current++;
+                setRecognition("");
+                const value = event.currentTarget.value;
+                updateDraft({ ...draft, value });
+                setTouched(false);
+                setJustSaved(false);
+              }}
+            />
+            {delta && <small className="reading-delta">{delta}</small>}
+            {requiresReview(draft) && (
+              <a href="#review-ai">Verifică și confirmă</a>
+            )}
             <p className="photo-retained" role="status" hidden={!hint}>
               {hint}
             </p>
