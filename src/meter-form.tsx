@@ -24,7 +24,7 @@ import {
 import type { Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
 
-async function preparePhoto(file: Blob, maxSide = 2200, quarterTurns = 0) {
+async function preparePhoto(file: Blob, maxSide = 2200) {
   const source = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -37,15 +37,13 @@ async function preparePhoto(file: Blob, maxSide = 2200, quarterTurns = 0) {
     const canvas = document.createElement("canvas");
     const width = Math.max(1, Math.round(image.naturalWidth * scale));
     const height = Math.max(1, Math.round(image.naturalHeight * scale));
-    canvas.width = quarterTurns % 2 ? height : width;
-    canvas.height = quarterTurns % 2 ? width : height;
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error();
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.translate(canvas.width / 2, canvas.height / 2);
-    ctx.rotate((-quarterTurns * Math.PI) / 2);
-    ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    ctx.drawImage(image, 0, 0, width, height);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(Error())),
@@ -160,6 +158,7 @@ export function MeterForm({
   );
   const liveDraft = useRef(draft);
   const lastStorageWrite = useRef<string | null>(null);
+  const recognitionRequest = useRef<AbortController | null>(null);
   const recognitionVersion = useRef(0);
   // null marks an active recognition request; other values are idle or feedback.
   const [recognition, setRecognition] = useState<string | null>("");
@@ -243,6 +242,7 @@ export function MeterForm({
     alive.current = true;
     return () => {
       alive.current = false;
+      recognitionRequest.current?.abort();
       // Strict Mode immediately remounts the effect. Flush only when the view actually closes.
       queueMicrotask(() => {
         if (!alive.current) flushOnLeave();
@@ -393,29 +393,22 @@ export function MeterForm({
     try {
       const input =
         photo.size > 2_999_900 ? await preparePhoto(photo, 1500) : photo;
-      async function read(input: Blob) {
-        if (input.size > 2_999_900) throw Error();
-        const image = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(Error());
-          reader.readAsDataURL(input);
-        });
-        if (!current()) return;
-        return photoApi(
-          { action: "recognize", home, month, meter, image },
-          memberId,
-        );
-      }
+      if (input.size > 2_999_900) throw Error();
+      const image = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(Error());
+        reader.readAsDataURL(input);
+      });
       if (!current()) return;
+      const controller = new AbortController();
+      recognitionRequest.current = controller;
       setRecognition(null);
-      let result = await read(input);
-      if (meter !== "gas" && meter !== "electric") {
-        for (const turns of [1, 2, 3]) {
-          if (!current() || result?.value !== null) break;
-          result = await read(await preparePhoto(input, 2200, turns));
-        }
-      }
+      const result = await photoApi(
+        { action: "recognize", home, month, meter, image },
+        memberId,
+        controller.signal,
+      );
       if (!current() || !liveDraft.current) return;
       if (typeof result.value !== "string" || !amountPattern.test(result.value))
         throw Error();
@@ -441,6 +434,7 @@ export function MeterForm({
     event.currentTarget.value = "";
     if (!file || !liveDraft.current) return;
     interacted.current = true;
+    recognitionRequest.current?.abort();
     const version = ++recognitionVersion.current;
     const value = requiresReview(liveDraft.current)
       ? ""
@@ -473,6 +467,7 @@ export function MeterForm({
     }
   }
   function cancel() {
+    recognitionRequest.current?.abort();
     recognitionVersion.current++;
     setRecognition("");
     interacted.current = true;
@@ -591,6 +586,7 @@ export function MeterForm({
                     disabled={saving || preparing || !!retrySnapshot.current}
                     leftSection={<X size={18} />}
                     onClick={() => {
+                      recognitionRequest.current?.abort();
                       recognitionVersion.current++;
                       setRecognition("");
                       updateDraft({
@@ -665,6 +661,7 @@ export function MeterForm({
               onBlur={() => setTouched(true)}
               onChange={(event) => {
                 interacted.current = true;
+                recognitionRequest.current?.abort();
                 recognitionVersion.current++;
                 setRecognition("");
                 const value = event.currentTarget.value;

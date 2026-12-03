@@ -1,6 +1,11 @@
+import sharp from "sharp";
 import { canonicalAmount, type Meter } from "./model";
 
-export async function readMeterPhoto(meter: Meter, image: unknown) {
+export async function readMeterPhoto(
+  meter: Meter,
+  image: unknown,
+  signal: AbortSignal,
+) {
   if (
     typeof image !== "string" ||
     image.length > 4_000_000 ||
@@ -11,6 +16,30 @@ export async function readMeterPhoto(meter: Meter, image: unknown) {
   }
   if (!process.env.GROQ_API_KEY)
     throw new Error("Citirea automată nu este disponibilă momentan.");
+  let value = await readOrientation(meter, image, signal);
+  if (value !== null || meter === "gas" || meter === "electric") return value;
+  const original = Buffer.from(image.slice(23), "base64");
+  for (const angle of [270, 180, 90]) {
+    signal.throwIfAborted();
+    const rotated = await sharp(original, { limitInputPixels: 10_000_000 })
+      .rotate(angle)
+      .jpeg({ quality: 88 })
+      .toBuffer();
+    value = await readOrientation(
+      meter,
+      "data:image/jpeg;base64," + rotated.toString("base64"),
+      signal,
+    );
+    if (value !== null) break;
+  }
+  return value;
+}
+
+async function readOrientation(
+  meter: Meter,
+  image: string,
+  signal: AbortSignal,
+) {
   const instruction =
     meter === "gas"
       ? "Gas meter: find the mechanical m³ register. Read the white digits on black wheels from left to right, stopping before the comma or the first red wheel. All red wheels are fractions, even when their digits are white. Return whole cubic metres without rounding."
@@ -25,7 +54,7 @@ export async function readMeterPhoto(meter: Meter, image: unknown) {
         Authorization: "Bearer " + process.env.GROQ_API_KEY,
         "Content-Type": "application/json",
       },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
       body: JSON.stringify({
         model: "qwen/qwen3.8-27b",
         temperature: 0,

@@ -7,6 +7,7 @@ export const db = createClient<Database>(
 export async function photoApi(
   data: Record<string, unknown>,
   expectedMemberId?: string,
+  signal?: AbortSignal,
 ) {
   const {
     data: { session },
@@ -22,6 +23,7 @@ export async function photoApi(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(data),
+    signal,
   });
   if (!r.ok) throw new Error((await r.json()).error);
   return r.json();

@@ -66,7 +66,9 @@ export const Route = createFileRoute("/api/photos")({
           if (action === "recognize") {
             const limited = await checkMeterLimit(action, person.id, home);
             if (limited) return limited;
-            return Response.json({ value: await readMeterPhoto(meter, image) });
+            return Response.json({
+              value: await readMeterPhoto(meter, image, request.signal),
+            });
           }
           const bucket = env("R2_BUCKET"),
             client = photoStore();
