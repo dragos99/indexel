@@ -10,6 +10,7 @@ import {
   checkMeterLimit,
   photoStore,
   cleanReplacedPhotos,
+  stageMeterPhoto,
 } from "../lib/meter-requests.server";
 import { readMeterPhoto } from "../lib/read-meter.server";
 import { acknowledgeReading } from "../lib/report-confirmations";
@@ -97,6 +98,7 @@ export const Route = createFileRoute("/api/photos")({
                 ]),
               },
             );
+            await stageMeterPhoto(path);
             return Response.json({ url, key: path });
           }
           const scopedReading = user

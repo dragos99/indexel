@@ -43,6 +43,9 @@ export async function checkMeterLimit(
     { status: 429, headers: { "Retry-After": String(seconds) } },
   );
 }
+export async function stageMeterPhoto(key: string) {
+  await meterRpc("stage_meter_photo", { p_key: key });
+}
 export function photoStore() {
   return new S3Client({
     region: "auto",
