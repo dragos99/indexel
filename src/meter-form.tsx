@@ -208,14 +208,21 @@ export function MeterForm({
         " față de luna trecută"
       : null;
 
+  const confirmedDraft = useRef<Draft | null>(null);
+  function confirmProposal(proposal: Draft) {
+    if (liveDraft.current !== proposal || !requiresReview(proposal)) return;
+    const confirmed = { ...proposal, suggestion: undefined };
+    confirmedDraft.current = confirmed;
+    updateDraft(confirmed);
+  }
+
   useEffect(() => {
     if (!draft?.photo || !requiresReview(draft)) return;
     const proposal = draft;
     onReview(meter, {
       value: proposal.value,
       confirm() {
-        if (liveDraft.current === proposal)
-          updateDraft({ ...proposal, suggestion: undefined });
+        confirmProposal(proposal);
       },
     });
     return () => onReview(meter, null);
@@ -385,9 +392,12 @@ export function MeterForm({
   useEffect(() => {
     if (saving || preparing || saveError || photoError) return;
     if (!retrySnapshot.current && (!dirty || !canSave)) return;
-    const timer = window.setTimeout(() => {
-      void persist();
-    }, 750);
+    const timer = window.setTimeout(
+      () => {
+        void persist();
+      },
+      draft && confirmedDraft.current === draft ? 0 : 2000,
+    );
     return () => window.clearTimeout(timer);
   }, [draft, dirty, canSave, saving, preparing, saveError, photoError]);
 
@@ -658,43 +668,55 @@ export function MeterForm({
                 </label>
               </div>
             </fieldset>
-            <TextInput
-              id={"index-" + meter}
-              ref={inputRef}
-              required
-              label={"Index (" + unit(meter) + ")"}
-              rightSection={
-                recognition === null ? (
-                  <Loader size={16} color="var(--accent)" aria-hidden="true" />
-                ) : undefined
-              }
-              rightSectionPointerEvents="none"
-              aria-busy={recognition === null}
-              inputMode="decimal"
-              autoComplete="off"
-              value={draft.value}
-              error={
-                touched && !valid && (dirty || draft.value)
-                  ? "Introdu cel mult 13 cifre, cu maximum 3 zecimale."
-                  : undefined
-              }
-              description={
-                requiresReview(draft)
-                  ? "Propunere AI · necesită confirmare"
-                  : undefined
-              }
-              onBlur={() => setTouched(true)}
-              onChange={(event) => {
-                interacted.current = true;
-                recognitionRequest.current?.abort();
-                recognitionVersion.current++;
-                setRecognition("");
-                const value = event.currentTarget.value;
-                updateDraft({ ...draft, value });
-                setTouched(false);
-                setJustSaved(false);
-              }}
-            />
+            <div className="index-entry">
+              <TextInput
+                id={"index-" + meter}
+                ref={inputRef}
+                required
+                label={"Index (" + unit(meter) + ")"}
+                rightSection={
+                  recognition === null ? (
+                    <Loader
+                      size={16}
+                      color="var(--accent)"
+                      aria-hidden="true"
+                    />
+                  ) : undefined
+                }
+                rightSectionPointerEvents="none"
+                aria-busy={recognition === null}
+                inputMode="decimal"
+                autoComplete="off"
+                value={draft.value}
+                error={
+                  touched && !valid && (dirty || draft.value)
+                    ? "Introdu cel mult 13 cifre, cu maximum 3 zecimale."
+                    : undefined
+                }
+                onBlur={() => setTouched(true)}
+                onChange={(event) => {
+                  interacted.current = true;
+                  recognitionRequest.current?.abort();
+                  recognitionVersion.current++;
+                  setRecognition("");
+                  const value = event.currentTarget.value;
+                  updateDraft({ ...draft, value, suggestion: undefined });
+                  setTouched(false);
+                  setJustSaved(false);
+                }}
+              />
+              {requiresReview(draft) && (
+                <Button
+                  type="button"
+                  size="compact-md"
+                  className="confirm-index"
+                  leftSection={<CircleCheck size={18} aria-hidden="true" />}
+                  onClick={() => confirmProposal(draft)}
+                >
+                  Confirmă
+                </Button>
+              )}
+            </div>
             {delta && <small className="reading-delta">{delta}</small>}
             <p className="photo-retained" role="status" hidden={!hint}>
               {hint}

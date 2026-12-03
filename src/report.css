@@ -115,8 +115,17 @@
 .meter-body form {
   gap: 1rem;
 }
-.meter-body .mantine-TextInput-root {
-  max-width: 25rem;
+.index-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) max-content;
+  gap: 0.5rem;
+  align-items: end;
+}
+.index-entry .mantine-TextInput-root {
+  min-width: 0;
+}
+.index-entry .confirm-index {
+  min-height: 44px;
 }
 .meter-body .mantine-TextInput-input {
   font-variant-numeric: tabular-nums;
