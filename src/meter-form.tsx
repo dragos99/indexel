@@ -24,7 +24,7 @@ import {
 import type { Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
 
-async function preparePhoto(file: Blob, maxSide = 2200, rotateLeft = false) {
+async function preparePhoto(file: Blob, maxSide = 2200, quarterTurns = 0) {
   const source = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -37,17 +37,15 @@ async function preparePhoto(file: Blob, maxSide = 2200, rotateLeft = false) {
     const canvas = document.createElement("canvas");
     const width = Math.max(1, Math.round(image.naturalWidth * scale));
     const height = Math.max(1, Math.round(image.naturalHeight * scale));
-    canvas.width = rotateLeft ? height : width;
-    canvas.height = rotateLeft ? width : height;
+    canvas.width = quarterTurns % 2 ? height : width;
+    canvas.height = quarterTurns % 2 ? width : height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw Error();
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (rotateLeft) {
-      ctx.translate(0, width);
-      ctx.rotate(-Math.PI / 2);
-    }
-    ctx.drawImage(image, 0, 0, width, height);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate((-quarterTurns * Math.PI) / 2);
+    ctx.drawImage(image, -width / 2, -height / 2, width, height);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
         (blob) => (blob ? resolve(blob) : reject(Error())),
@@ -412,13 +410,11 @@ export function MeterForm({
       if (!current()) return;
       setRecognition(null);
       let result = await read(input);
-      if (
-        current() &&
-        result?.value === null &&
-        meter !== "gas" &&
-        meter !== "electric"
-      ) {
-        result = await read(await preparePhoto(input, 2200, true));
+      if (meter !== "gas" && meter !== "electric") {
+        for (const turns of [1, 2, 3]) {
+          if (!current() || result?.value !== null) break;
+          result = await read(await preparePhoto(input, 2200, turns));
+        }
       }
       if (!current() || !liveDraft.current) return;
       if (typeof result.value !== "string" || !amountPattern.test(result.value))
