@@ -1,7 +1,7 @@
 import { Authors, type Author } from "./authors";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { Button, Loader, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Loader, Modal, TextInput } from "@mantine/core";
 import {
   Camera,
   ChevronDown,
@@ -13,6 +13,7 @@ import {
   RotateCw,
   X,
   Zap,
+  Maximize2,
 } from "lucide-react";
 import {
   canonicalAmount,
@@ -171,6 +172,13 @@ export function MeterForm({
   const [mediaError, setMediaError] = useState("");
   const [touched, setTouched] = useState(false);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [fullPhoto, setFullPhoto] = useState("");
+  useEffect(
+    () => () => {
+      if (fullPhoto.startsWith("blob:")) URL.revokeObjectURL(fullPhoto);
+    },
+    [fullPhoto],
+  );
   const [storedPhoto, setStoredPhoto] = useState("");
   const [working, setWorking] = useState<"view" | "download" | null>(null);
   const [justSaved, setJustSaved] = useState(false);
@@ -497,7 +505,7 @@ export function MeterForm({
     status = "Verifică fotografia";
   } else if (requiresReview(draft)) {
     status = "De confirmat";
-    hint = "Verifică valoarea citită din fotografie. O poți corecta aici.";
+    hint = "";
   } else if (recognition === null) {
     status = "Citire automată";
     hint = "Se citește indexul din fotografie…";
@@ -576,15 +584,32 @@ export function MeterForm({
               <legend>Fotografia contorului</legend>
               {photo && photoPreview && (
                 <div className="meter-thumbnail">
-                  <img
-                    src={photoPreview}
-                    alt={"Fotografie selectată pentru " + names[meter]}
-                  />
-                  <Button
+                  <button
                     type="button"
-                    variant="subtle"
+                    className="photo-open"
+                    aria-label={
+                      "Deschide fotografia pe tot ecranul: " + names[meter]
+                    }
+                    onClick={() => setFullPhoto(URL.createObjectURL(photo))}
+                  >
+                    <img
+                      src={photoPreview}
+                      alt={"Fotografie selectată pentru " + names[meter]}
+                    />
+                    <Maximize2
+                      className="photo-expand"
+                      size={18}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <ActionIcon
+                    className="photo-remove"
+                    aria-label="Elimină poza"
+                    title="Elimină poza"
+                    variant="default"
+                    size={44}
+                    type="button"
                     disabled={saving || preparing || !!retrySnapshot.current}
-                    leftSection={<X size={18} />}
                     onClick={() => {
                       recognitionRequest.current?.abort();
                       recognitionVersion.current++;
@@ -601,8 +626,8 @@ export function MeterForm({
                       cameraRef.current?.focus();
                     }}
                   >
-                    Elimină poza
-                  </Button>
+                    <X size={20} />
+                  </ActionIcon>
                 </div>
               )}
               {draft.base && !photo && !draft.needsPhoto && (
@@ -671,9 +696,6 @@ export function MeterForm({
               }}
             />
             {delta && <small className="reading-delta">{delta}</small>}
-            {requiresReview(draft) && (
-              <a href="#review-ai">Verifică și confirmă</a>
-            )}
             <p className="photo-retained" role="status" hidden={!hint}>
               {hint}
             </p>
@@ -695,7 +717,12 @@ export function MeterForm({
             {photoError && <p role="alert">{photoError}</p>}
             {(dirty || saveError || photoError) && !saving && !preparing && (
               <div className="reading-actions">
-                <Button type="button" variant="subtle" onClick={cancel}>
+                <Button
+                  type="button"
+                  variant="default"
+                  leftSection={<X size={18} />}
+                  onClick={cancel}
+                >
                   Anulează modificările
                 </Button>
               </div>
@@ -773,17 +800,31 @@ export function MeterForm({
                 </Button>
               </div>
               {storedPhoto && (
-                <img
-                  className="meter-stored-photo"
-                  src={storedPhoto}
-                  alt={"Contor " + names[meter]}
-                  onError={() => {
-                    setStoredPhoto("");
-                    setMediaError(
-                      "Fotografia nu a putut fi afișată. Deschide-o din nou.",
-                    );
-                  }}
-                />
+                <button
+                  type="button"
+                  className="photo-open"
+                  aria-label={
+                    "Deschide fotografia pe tot ecranul: " + names[meter]
+                  }
+                  onClick={() => setFullPhoto(storedPhoto)}
+                >
+                  <img
+                    className="meter-stored-photo"
+                    src={storedPhoto}
+                    alt={"Contor " + names[meter]}
+                    onError={() => {
+                      setStoredPhoto("");
+                      setMediaError(
+                        "Fotografia nu a putut fi afișată. Deschide-o din nou.",
+                      );
+                    }}
+                  />
+                  <Maximize2
+                    className="photo-expand"
+                    size={18}
+                    aria-hidden="true"
+                  />
+                </button>
               )}
               {mediaError && (
                 <p className="meter-error" role="alert">
@@ -794,6 +835,21 @@ export function MeterForm({
           )
         )}
       </div>
+      {fullPhoto && (
+        <Modal
+          opened
+          fullScreen
+          onClose={() => setFullPhoto("")}
+          title={names[meter]}
+          closeButtonProps={{ "aria-label": "Închide fotografia", size: 44 }}
+          classNames={{
+            content: "meter-photo-dialog",
+            body: "meter-photo-dialog-body",
+          }}
+        >
+          <img src={fullPhoto} alt={"Fotografia contorului: " + names[meter]} />
+        </Modal>
+      )}
     </section>
   );
 }

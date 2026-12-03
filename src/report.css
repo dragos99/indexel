@@ -155,18 +155,60 @@
   cursor: default;
 }
 .meter-thumbnail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
   margin-bottom: 0.75rem;
 }
+.photo-open {
+  display: block;
+  position: relative;
+  max-width: 100%;
+  border: 0;
+  border-radius: 0.65rem;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.photo-expand {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  box-sizing: content-box;
+  padding: 0.35rem;
+  border-radius: 0.4rem;
+  background: #101915d9;
+  color: white;
+  pointer-events: none;
+}
 .meter-thumbnail img {
-  max-width: min(18rem, 100%);
-  max-height: 12rem;
-  object-fit: contain;
+  display: block;
+  width: min(16rem, 100%);
+  height: 10rem;
+  object-fit: cover;
   border-radius: 0.65rem;
   border: 1px solid var(--rule);
+}
+.meter-thumbnail .photo-remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+}
+.meter-photo-dialog {
+  display: flex;
+  flex-direction: column;
+}
+.meter-photo-dialog-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.meter-photo-dialog-body img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
 }
 .photo-retained {
   margin-bottom: 0.7rem;
@@ -241,8 +283,20 @@
   .meter-body .reading-actions .mantine-Button-root {
     flex: 1 1 auto;
   }
+  .meter-photo-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
   .meter-photo-options .pick {
-    flex: 1 1 8rem;
+    justify-content: flex-start;
+  }
+  .meter-photo-options svg {
+    flex-shrink: 0;
+  }
+  .meter-thumbnail,
+  .meter-thumbnail .photo-open,
+  .meter-thumbnail img {
+    width: 100%;
   }
 }
 
