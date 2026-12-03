@@ -1,3 +1,4 @@
+import { get, set, update } from "idb-keyval";
 import { Authors, type Author } from "./authors";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
@@ -56,6 +57,8 @@ async function preparePhoto(file: Blob, maxSide = 2200) {
     URL.revokeObjectURL(source);
   }
 }
+
+type PhotoDraft = { id: string; photo: Blob; basePhoto: string | null };
 
 type Draft = {
   value: string;
@@ -161,6 +164,8 @@ export function MeterForm({
     restoreDraft(draftKey, reading),
   );
   const liveDraft = useRef(draft);
+  const photoDraftId = useRef<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState("");
   const lastStorageWrite = useRef<string | null>(null);
   const recognitionRequest = useRef<AbortController | null>(null);
   const recognitionVersion = useRef(0);
@@ -232,6 +237,19 @@ export function MeterForm({
   }, [draft, meter, onReview]);
 
   function updateDraft(next: Draft | null) {
+    if (!next?.photo && !next?.needsPhoto && photoDraftId.current) {
+      const id = photoDraftId.current;
+      try {
+        localStorage.setItem(draftKey + "/removed", id);
+      } catch {
+        /* IndexedDB may still be available. */
+      }
+      photoDraftId.current = null;
+      if (alive.current) setBackupStatus("");
+      void update<PhotoDraft | undefined>(draftKey, (old) =>
+        old?.id === id ? undefined : old,
+      ).catch(() => {});
+    }
     liveDraft.current = next;
     if (alive.current) setDraft(next);
     try {
@@ -267,6 +285,47 @@ export function MeterForm({
       });
     };
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    const version = recognitionVersion.current;
+    void get<PhotoDraft>(draftKey)
+      .then((saved) => {
+        if (
+          cancelled ||
+          !saved ||
+          interacted.current ||
+          version !== recognitionVersion.current
+        )
+          return;
+        let removed = false;
+        try {
+          removed = localStorage.getItem(draftKey + "/removed") === saved.id;
+        } catch {
+          /* Storage is optional. */
+        }
+        if (removed || saved.basePhoto !== (reading?.photo ?? null)) {
+          void update<PhotoDraft | undefined>(draftKey, (old) =>
+            old?.id === saved.id ? undefined : old,
+          ).catch(() => {});
+          return;
+        }
+        const restored = {
+          value: "",
+          base: reading,
+          ...liveDraft.current,
+          needsPhoto: false,
+          photo: saved.photo,
+        };
+        photoDraftId.current = saved.id;
+        updateDraft(restored);
+        setBackupStatus("Fotografie salvată pe acest dispozitiv.");
+        if (!restored.value.trim()) void recognize(saved.photo, version);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [draftKey, reading?.photo]);
   const pendingState = !pending
     ? undefined
     : !saveError && !photoError && !preparing && (canSave || (saving && !dirty))
@@ -489,6 +548,25 @@ export function MeterForm({
       const ready = await preparePhoto(file);
       if (liveDraft.current) {
         updateDraft({ ...liveDraft.current, photo: ready, needsPhoto: false });
+        const id = crypto.randomUUID();
+        photoDraftId.current = id;
+        if (alive.current)
+          setBackupStatus("Se salvează fotografia pe dispozitiv…");
+        void set(draftKey, {
+          id,
+          photo: ready,
+          basePhoto: liveDraft.current.base?.photo ?? null,
+        } satisfies PhotoDraft)
+          .then(() => {
+            if (alive.current && photoDraftId.current === id)
+              setBackupStatus("Fotografie salvată pe acest dispozitiv.");
+          })
+          .catch(() => {
+            if (alive.current && photoDraftId.current === id)
+              setBackupStatus(
+                "Salvarea locală a eșuat. Ține raportul deschis până se salvează indexul.",
+              );
+          });
         if (!value.trim()) void recognize(ready, version);
       }
     } catch {
@@ -684,6 +762,11 @@ export function MeterForm({
                   />
                 </label>
               </div>
+              {photo && backupStatus && (
+                <p className="photo-retained" role="status">
+                  {backupStatus}
+                </p>
+              )}
             </fieldset>
             <div className="index-entry">
               <TextInput
