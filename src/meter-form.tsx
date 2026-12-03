@@ -715,18 +715,21 @@ export function MeterForm({
               </div>
             )}
             {photoError && <p role="alert">{photoError}</p>}
-            {(dirty || saveError || photoError) && !saving && !preparing && (
-              <div className="reading-actions">
-                <Button
-                  type="button"
-                  variant="default"
-                  leftSection={<X size={18} />}
-                  onClick={cancel}
-                >
-                  Anulează modificările
-                </Button>
-              </div>
-            )}
+            {draft.base &&
+              (dirty || saveError || photoError) &&
+              !saving &&
+              !preparing && (
+                <div className="reading-actions">
+                  <Button
+                    type="button"
+                    variant="default"
+                    leftSection={<X size={18} />}
+                    onClick={cancel}
+                  >
+                    Anulează modificările
+                  </Button>
+                </div>
+              )}
           </form>
         ) : (
           reading && (
