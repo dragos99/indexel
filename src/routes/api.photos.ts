@@ -1,12 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
-  S3Client,
   GetObjectCommand,
   PutObjectCommand,
   HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { env, scoped } from "../lib/server";
+import {
+  checkMeterLimit,
+  photoStore,
+  cleanReplacedPhotos,
+} from "../lib/meter-requests.server";
 import { readMeterPhoto } from "../lib/read-meter.server";
 import { acknowledgeReading } from "../lib/report-confirmations";
 import {
@@ -60,23 +64,18 @@ export const Route = createFileRoute("/api/photos")({
           if (!required(sets, home, month).includes(meter))
             throw new Error("Contor indisponibil.");
           if (action === "recognize") {
+            const limited = await checkMeterLimit(action, person.id, home);
+            if (limited) return limited;
             return Response.json({ value: await readMeterPhoto(meter, image) });
           }
           const bucket = env("R2_BUCKET"),
-            client = new S3Client({
-              region: "auto",
-              requestChecksumCalculation: "WHEN_REQUIRED",
-              endpoint:
-                "https://" + env("R2_ACCOUNT_ID") + ".r2.cloudflarestorage.com",
-              credentials: {
-                accessKeyId: env("R2_ACCESS_KEY_ID"),
-                secretAccessKey: env("R2_SECRET_ACCESS_KEY"),
-              },
-            });
+            client = photoStore();
           const prefix = [home, month, meter, ""].join("/");
           if (action === "upload") {
             if (!Number.isInteger(size) || size <= 0 || size > 8 * 1024 * 1024)
               throw new Error("Poza trebuie să aibă cel mult 8 MB.");
+            const limited = await checkMeterLimit(action, person.id, home);
+            if (limited) return limited;
             const path = prefix + crypto.randomUUID() + ".jpg";
             const url = await getSignedUrl(
               client,
@@ -164,6 +163,8 @@ export const Route = createFileRoute("/api/photos")({
             },
           );
           if (!response.ok) throw new Error((await response.json()).message);
+          if (previousPhoto && previousPhoto !== key)
+            await cleanReplacedPhotos(previousPhoto);
           return acknowledgeReading(request, home, month);
         } catch (error) {
           return Response.json(

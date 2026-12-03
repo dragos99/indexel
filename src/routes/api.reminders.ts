@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { cleanReplacedPhotos } from "../lib/meter-requests.server";
 import { Resend } from "resend";
 import { env, service } from "../lib/server";
 import { deliverReportConfirmations } from "../lib/report-confirmations";
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/api/reminders")({
           return new Response("Acces interzis", { status: 401 });
         const day = localDay(),
           month = previous(day);
+        await cleanReplacedPhotos();
         const confirmations = await deliverReportConfirmations();
         if (![3, 6, 7, 8, 9].includes(Number(day.slice(-2))))
           return Response.json(

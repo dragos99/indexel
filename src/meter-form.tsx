@@ -407,10 +407,13 @@ export function MeterForm({
         suggestion: result.value,
       });
       setRecognition("");
-    } catch {
+    } catch (error) {
       if (current())
         setRecognition(
-          "Introdu indexul manual. Citirea automată nu a dat un rezultat.",
+          error instanceof Error &&
+            error.message.startsWith("Limita de citiri AI")
+            ? error.message
+            : "Introdu indexul manual. Citirea automată nu a dat un rezultat.",
         );
     }
   }
