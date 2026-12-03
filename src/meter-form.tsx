@@ -122,6 +122,7 @@ function restoreDraft(key: string, reading?: Reading): Draft | null {
   return reading ? null : { value: "", photo: null, needsPhoto: false };
 }
 
+export type PendingState = "ready" | "blocked" | undefined;
 export type MeterProposal = { value: string; confirm: () => void };
 type MeterProps = {
   authors: Author[];
@@ -135,7 +136,8 @@ type MeterProps = {
   expanded: boolean;
   toggle: () => void;
   onSaved: (reading: Reading, allowAdvance: boolean) => void;
-  onPending: (meter: Meter, pending: boolean) => void;
+  finishing: boolean;
+  onPending: (meter: Meter, pending: PendingState) => void;
   getBlob: () => Promise<Blob>;
 };
 export function MeterForm({
@@ -151,6 +153,7 @@ export function MeterForm({
   toggle,
   onSaved,
   onPending,
+  finishing,
   getBlob,
 }: MeterProps) {
   const draftKey = ["indexel", "index", memberId, home, month, meter].join("/");
@@ -264,9 +267,14 @@ export function MeterForm({
       });
     };
   }, []);
+  const pendingState = !pending
+    ? undefined
+    : !saveError && !photoError && !preparing && (canSave || (saving && !dirty))
+      ? "ready"
+      : "blocked";
   useEffect(() => {
-    onPending(meter, pending);
-  }, [onPending, meter, pending]);
+    onPending(meter, pendingState);
+  }, [onPending, meter, pendingState]);
   useEffect(() => {
     if (!photo) {
       setPhotoPreview("");
@@ -396,10 +404,19 @@ export function MeterForm({
       () => {
         void persist();
       },
-      draft && confirmedDraft.current === draft ? 0 : 2000,
+      finishing || (draft && confirmedDraft.current === draft) ? 0 : 2000,
     );
     return () => window.clearTimeout(timer);
-  }, [draft, dirty, canSave, saving, preparing, saveError, photoError]);
+  }, [
+    draft,
+    dirty,
+    canSave,
+    saving,
+    preparing,
+    saveError,
+    photoError,
+    finishing,
+  ]);
 
   async function recognize(photo: Blob, version: number) {
     const current = () =>

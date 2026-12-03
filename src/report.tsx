@@ -1,5 +1,5 @@
 import { Authors, type Author } from "./authors";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Progress } from "@mantine/core";
 import {
   CircleCheck,
@@ -11,7 +11,7 @@ import {
 import { formatAmount, monthName, names, unit } from "./lib/model";
 import type { Home, Meter, Reading } from "./lib/model";
 import { downloadPhotoFile, photoApi } from "./lib/client";
-import { MeterForm, type MeterProposal } from "./meter-form";
+import { MeterForm, type MeterProposal, type PendingState } from "./meter-form";
 import "./report.css";
 
 type Props = {
@@ -43,15 +43,14 @@ export function Report({
   const [open, setOpen] = useState<Meter | null>(firstMissing ?? null);
   const openRef = useRef(open);
   const finishButton = useRef<HTMLButtonElement>(null);
-  const [pending, setPending] = useState<Set<Meter>>(() => new Set());
-  const meterPending = useCallback((meter: Meter, dirty: boolean) => {
-    setPending((previous) => {
-      if (previous.has(meter) === dirty) return previous;
-      const next = new Set(previous);
-      if (dirty) next.add(meter);
-      else next.delete(meter);
-      return next;
-    });
+  const [finishing, setFinishing] = useState(false);
+  const [pending, setPending] = useState<Partial<Record<Meter, PendingState>>>(
+    {},
+  );
+  const meterPending = useCallback((meter: Meter, state: PendingState) => {
+    setPending((previous) =>
+      previous[meter] === state ? previous : { ...previous, [meter]: state },
+    );
   }, []);
   const [proposals, setProposals] = useState<
     Partial<Record<Meter, MeterProposal>>
@@ -68,9 +67,28 @@ export function Report({
   const [exportMessage, setExportMessage] = useState("");
   const [downloading, setDownloading] = useState(false);
   const completed = meters.filter(
-    (m) => !pending.has(m) && readings.some((r) => r.meter === m && r.photo),
+    (m) => !pending[m] && readings.some((r) => r.meter === m && r.photo),
   ).length;
   const complete = meters.length > 0 && completed === meters.length;
+
+  const canFinish =
+    meters.length > 0 &&
+    meters.every((m) =>
+      pending[m]
+        ? pending[m] === "ready"
+        : readings.some((r) => r.meter === m && r.photo),
+    );
+  useEffect(() => {
+    if (!finishing) return;
+    if (complete) {
+      setFinishing(false);
+      onDone();
+    } else if (!canFinish) {
+      setFinishing(false);
+      const blocked = meters.find((m) => pending[m] === "blocked");
+      if (blocked) openMeter(blocked);
+    }
+  }, [finishing, complete, canFinish, onDone, meters, pending]);
 
   function openMeter(meter: Meter | null) {
     openRef.current = meter;
@@ -149,6 +167,7 @@ export function Report({
             reading={readings.find((r) => r.meter === meter)}
             expanded={open === meter}
             toggle={() => openMeter(open === meter ? null : meter)}
+            finishing={finishing}
             onPending={meterPending}
             onSaved={saved}
             getBlob={() => getBlob(meter)}
@@ -188,17 +207,22 @@ export function Report({
       {reviewMeters.length === 0 && (
         <div className="report-finish">
           <p role="status" id="finish-status">
-            {complete
-              ? "Toate indexurile și fotografiile sunt salvate."
-              : "Poți încheia raportul după salvarea tuturor contoarelor."}
+            {finishing
+              ? "Se salvează raportul…"
+              : complete
+                ? "Toate indexurile și fotografiile sunt salvate."
+                : canFinish
+                  ? "Poți încheia raportul acum."
+                  : "Poți încheia raportul după completarea tuturor contoarelor."}
           </p>
           <Button
             ref={finishButton}
             type="button"
-            disabled={!complete}
+            disabled={!canFinish}
+            loading={finishing}
             aria-describedby="finish-status"
             leftSection={<PartyPopper size={20} aria-hidden="true" />}
-            onClick={onDone}
+            onClick={() => (complete ? onDone() : setFinishing(true))}
           >
             Gata pe luna asta!
           </Button>
