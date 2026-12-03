@@ -18,7 +18,7 @@ import { checked, months, required, previous, localDay } from "../lib/model";
 import { Login } from "../login";
 import { HomeReports, HomesDashboard } from "../dashboard";
 import type { Home, Reading, MeterSet, Member } from "../lib/model";
-import { AppearanceMenu } from "../appearance";
+import { ThemeToggle } from "../appearance";
 import { Report } from "../report";
 import { Admin, HomeForm } from "../admin";
 export const Route = createFileRoute("/")({ component: App });
@@ -258,7 +258,7 @@ function App() {
             Indexel
           </a>
           <div className="header-actions">
-            <AppearanceMenu />
+            <ThemeToggle />
             {session && (
               <button
                 className="utility-button account"

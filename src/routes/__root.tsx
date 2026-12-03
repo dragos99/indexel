@@ -50,10 +50,10 @@ export const Route = createRootRoute({
     <html lang="ro" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <ColorSchemeScript defaultColorScheme="auto" />
+        <ColorSchemeScript defaultColorScheme="light" />
       </head>
       <body>
-        <MantineProvider theme={theme} defaultColorScheme="auto">
+        <MantineProvider theme={theme} defaultColorScheme="light">
           <Outlet />
         </MantineProvider>
         <Scripts />
