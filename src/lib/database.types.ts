@@ -118,6 +118,7 @@ export type Database = {
       members: {
         Row: {
           active: boolean
+          display_name: string | null
           email: string
           home: string | null
           id: string
@@ -127,6 +128,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           active?: boolean
+          display_name?: string | null
           email: string
           home?: string | null
           id: string
@@ -135,6 +137,7 @@ export type Database = {
         }
         Update: {
           active?: boolean
+          display_name?: string | null
           email?: string
           home?: string | null
           id?: string
@@ -216,6 +219,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_report_confirmations: {
+        Args: { p_home?: string; p_month?: string }
+        Returns: {
+          home_address: string
+          home_id: string
+          member_id: string
+          recipient_email: string
+          report_month: string
+        }[]
+      }
       configure_home: {
         Args: {
           first: string
@@ -226,6 +239,7 @@ export type Database = {
         }
         Returns: string
       }
+      finish_photo_removal: { Args: { p_key: string }; Returns: undefined }
       join_home: { Args: { invite: string }; Returns: undefined }
       manage_member: {
         Args: {
@@ -235,6 +249,25 @@ export type Database = {
           person: string
         }
         Returns: undefined
+      }
+      mark_report_confirmation_sent: {
+        Args: { p_home: string; p_member: string; p_month: string }
+        Returns: undefined
+      }
+      pending_replaced_photos: { Args: { p_key?: string }; Returns: string[] }
+      report_authors: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          home: string
+          label: string
+          member_id: string
+          meter: Database["public"]["Enums"]["meter"]
+          month: string
+        }[]
+      }
+      reserve_meter_request: {
+        Args: { p_home: string; p_kind: string; p_person: string }
+        Returns: number
       }
       rotate_invite: { Args: { h: string }; Returns: undefined }
       save_reading: {
@@ -249,6 +282,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_display_name: { Args: { p_name: string }; Returns: undefined }
       set_reminders: { Args: { enabled: boolean }; Returns: undefined }
     }
     Enums: {

@@ -418,14 +418,14 @@ export function Admin({
     };
   }, [usersPage, actor, home, from, to, limit, revision, invalidRange]);
   const homeNames = new Map(homes.map((h) => [h.id, h.name]));
-  const people = new Map(members.map((m) => [m.id, m.email]));
+  const people = new Map(members.map((m) => [m.id, m.display_name || m.email]));
   const latest = new Map<string, string>();
   for (const log of logs)
     if (log.actor && !latest.has(log.actor)) latest.set(log.actor, log.at);
   const term = search.trim().toLocaleLowerCase("ro");
   const matches = members.filter((m) =>
-    [m.email, homeNames.get(m.home ?? "") ?? ""].some((value) =>
-      value.toLocaleLowerCase("ro").includes(term),
+    [m.display_name ?? "", m.email, homeNames.get(m.home ?? "") ?? ""].some(
+      (value) => value.toLocaleLowerCase("ro").includes(term),
     ),
   );
   const count = [actor, home, from, to].filter(Boolean).length;
@@ -460,7 +460,10 @@ export function Admin({
                 label="Utilizator"
                 data={[
                   { label: "Toți utilizatorii", value: "" },
-                  ...members.map((m) => ({ label: m.email, value: m.id })),
+                  ...members.map((m) => ({
+                    label: m.display_name || m.email,
+                    value: m.id,
+                  })),
                 ]}
                 value={actor}
                 onChange={(e) => setActor(e.currentTarget.value)}
@@ -646,7 +649,8 @@ function MemberRow({
           )}
         </span>
         <div className="adm-person">
-          <h2>{member.email}</h2>
+          <h2>{member.display_name || member.email}</h2>
+          {member.display_name && <p>{member.email}</p>}
           <p>
             {member.role === "admin" ? "Administrator" : "Chiriaș"} ·{" "}
             {member.active ? "Acces activ" : "Acces retras"}

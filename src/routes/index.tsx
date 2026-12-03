@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Button, Loader, Switch } from "@mantine/core";
+import { Button, Loader, Switch, TextInput } from "@mantine/core";
 import {
   Bell,
   ChevronLeft,
@@ -22,11 +22,13 @@ import { AppearanceMenu } from "../appearance";
 import { Report } from "../report";
 import { Admin, HomeForm } from "../admin";
 export const Route = createFileRoute("/")({ component: App });
+import type { Author } from "../authors";
 type Data = {
   member: Member;
   homes: Home[];
   sets: MeterSet[];
   readings: Reading[];
+  authors: Author[];
 };
 async function loadReadings() {
   const pageSize = 500;
@@ -46,12 +48,30 @@ async function loadReadings() {
     if (page.length < pageSize) return readings;
   }
 }
+async function loadAuthors() {
+  const authors: Author[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page =
+      checked(
+        await db
+          .rpc("report_authors")
+          .order("home")
+          .order("month")
+          .order("meter")
+          .order("member_id")
+          .range(offset, offset + 499),
+      ) ?? [];
+    authors.push(...page);
+    if (page.length < 500) return authors;
+  }
+}
 async function load(id: string): Promise<Data> {
-  const [member, homes, sets, readings] = await Promise.all([
+  const [member, homes, sets, readings, authors] = await Promise.all([
     db.from("members").select("*").eq("id", id).single(),
     db.from("homes").select("*").order("name"),
     db.from("meter_sets").select("*"),
     loadReadings(),
+    loadAuthors(),
   ]);
   const m = checked(member);
   if (!m) throw Error("Profil indisponibil.");
@@ -60,6 +80,7 @@ async function load(id: string): Promise<Data> {
     homes: checked(homes) ?? [],
     sets: checked(sets) ?? [],
     readings,
+    authors,
   };
 }
 function App() {
@@ -157,6 +178,24 @@ function App() {
       if (!old || old.member.id !== session?.user.id) return old;
       return {
         ...old,
+        authors: old.authors.some(
+          (a) =>
+            a.home === reading.home &&
+            a.month === reading.month &&
+            a.meter === reading.meter &&
+            a.member_id === old.member.id,
+        )
+          ? old.authors
+          : [
+              ...old.authors,
+              {
+                home: reading.home,
+                month: reading.month,
+                meter: reading.meter,
+                member_id: old.member.id,
+                label: old.member.display_name || old.member.email,
+              },
+            ],
         readings: [
           ...old.readings.filter(
             (r) =>
@@ -313,7 +352,22 @@ function App() {
                   }
                 />
                 <Account
+                  key={data.member.id}
                   member={data.member}
+                  onName={(name) =>
+                    setData(
+                      (old) =>
+                        old && {
+                          ...old,
+                          member: { ...old.member, display_name: name },
+                          authors: old.authors.map((a) =>
+                            a.member_id === old.member.id
+                              ? { ...a, label: name || old.member.email }
+                              : a,
+                          ),
+                        },
+                    )
+                  }
                   install={install}
                   onInstall={() => setInstall(null)}
                   onPreference={(enabled) =>
@@ -356,6 +410,9 @@ function App() {
                     memberId={data.member.id}
                     home={home}
                     month={month}
+                    authors={data.authors.filter(
+                      (a) => a.home === home.id && a.month === month,
+                    )}
                     previousReadings={data.readings.filter(
                       (r) => r.home === home.id && r.month === previous(month),
                     )}
@@ -374,6 +431,7 @@ function App() {
                 <>
                   {isAdmin && <Back label="Locuințe" onClick={() => go()} />}
                   <HomeReports
+                    authors={data.authors.filter((a) => a.home === home.id)}
                     home={home}
                     sets={data.sets}
                     readings={data.readings}
@@ -422,17 +480,21 @@ function Back({ label, onClick }: { label: string; onClick: () => void }) {
 }
 function Account({
   member,
+  onName,
   install,
   onInstall,
   onPreference,
 }: {
   member: Member;
+  onName: (name: string | null) => void;
   install: { prompt: () => Promise<void> } | null;
   onInstall: () => void;
   onPreference: (enabled: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [name, setName] = useState(member.display_name ?? "");
+  const [notice, setNotice] = useState("");
   const standalone = window.matchMedia("(display-mode: standalone)").matches;
   return (
     <>
@@ -442,10 +504,52 @@ function Account({
           <UserRound />
         </span>
         <div>
-          <strong>{member.email}</strong>
+          <strong>{member.display_name || member.email}</strong>
           <p>{member.role === "admin" ? "Administrator" : "Chiriaș"}</p>
         </div>
       </div>
+      <form
+        className="panel account-panel"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const clean = name.trim();
+          setBusy(true);
+          setError("");
+          setNotice("");
+          try {
+            checked(await db.rpc("set_display_name", { p_name: clean }));
+            onName(clean || null);
+            setName(clean);
+            setNotice("Numele de afișare a fost salvat.");
+          } catch {
+            setError("Numele nu a putut fi salvat. Încearcă din nou.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <TextInput
+          label="Nume de afișare"
+          description="Apare lângă indexurile completate de tine. Dacă lași câmpul gol, apare adresa ta de e-mail."
+          autoComplete="name"
+          maxLength={80}
+          placeholder={member.email}
+          value={name}
+          disabled={busy}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            setNotice("");
+          }}
+        />
+        <Button
+          type="submit"
+          disabled={busy || name.trim() === (member.display_name ?? "")}
+        >
+          Salvează numele
+        </Button>
+        {notice && <p role="status">{notice}</p>}
+      </form>
       {member.active && member.role === "tenant" && (
         <section className="panel account-panel">
           <h2>
@@ -472,7 +576,8 @@ function Account({
           />
           <p>
             Trimitem un e-mail pe 3, apoi zilnic între 6 și 9, dacă mai ai
-            contoare de completat. Când raportul este complet, primești o confirmare.
+            contoare de completat. Când raportul este complet, primești o
+            confirmare.
           </p>
         </section>
       )}

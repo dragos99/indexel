@@ -1,3 +1,4 @@
+import { Authors, type Author } from "./authors";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Button, TextInput } from "@mantine/core";
@@ -120,6 +121,7 @@ function restoreDraft(key: string, reading?: Reading): Draft | null {
 
 export type MeterProposal = { value: string; confirm: () => void };
 type MeterProps = {
+  authors: Author[];
   home: string;
   memberId: string;
   month: string;
@@ -134,6 +136,7 @@ type MeterProps = {
   getBlob: () => Promise<Blob>;
 };
 export function MeterForm({
+  authors,
   home,
   memberId,
   month,
@@ -527,6 +530,7 @@ export function MeterForm({
               )}
               {status}
             </span>
+            <Authors entries={authors} />
             {!expanded && delta && (
               <small className="reading-delta">{delta}</small>
             )}

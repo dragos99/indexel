@@ -1,3 +1,4 @@
+import { Authors, type Author } from "./authors";
 import { Button, NativeSelect } from "@mantine/core";
 import {
   ArrowRight,
@@ -79,12 +80,18 @@ function deadline(month: string) {
 }
 
 export function HomeReports({
+  authors,
   home,
   sets,
   readings,
   isAdmin,
   go,
-}: Reports & { home: Home; isAdmin: boolean; go: Navigate }) {
+}: Reports & {
+  authors: Author[];
+  home: Home;
+  isAdmin: boolean;
+  go: Navigate;
+}) {
   const status = useReports({ readings, sets });
   const [latest, ...history] = months(home.first_month);
   const recent = latest && status(home.id, latest);
@@ -119,6 +126,7 @@ export function HomeReports({
                 <CalendarDays size={18} aria-hidden="true" /> Raportul curent
               </div>
               <h2 id="latest-title">{monthName(latest)}</h2>
+              <Authors entries={authors.filter((a) => a.month === latest)} />
             </div>
             <StatusLabel {...recent} />
           </div>
@@ -173,7 +181,12 @@ export function HomeReports({
                     <span className="calendar-icon">
                       <CalendarDays aria-hidden="true" />
                     </span>
-                    <span className="history-name">{monthName(month)}</span>
+                    <span className="history-name">
+                      {monthName(month)}
+                      <Authors
+                        entries={authors.filter((a) => a.month === month)}
+                      />
+                    </span>
                     <span className="history-status">
                       {item.count}/{item.total} contoare
                     </span>

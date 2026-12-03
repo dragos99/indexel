@@ -1,3 +1,4 @@
+import { Authors, type Author } from "./authors";
 import { useCallback, useRef, useState } from "react";
 import { Button, Progress } from "@mantine/core";
 import {
@@ -20,6 +21,7 @@ type Props = {
   meters: Meter[];
   readings: Reading[];
   previousReadings: Reading[];
+  authors: Author[];
   onSaved: (reading: Reading) => void;
   onDone: () => void;
 };
@@ -31,6 +33,7 @@ export function Report({
   meters,
   readings,
   previousReadings,
+  authors,
   onSaved,
   onDone,
 }: Props) {
@@ -113,6 +116,7 @@ export function Report({
         {home.name}
       </div>
       <h1>{monthName(month)}</h1>
+      <Authors entries={authors} />
       <div className="reading-progress">
         <div>
           {complete && <CircleCheck size={22} aria-hidden="true" />}
@@ -135,6 +139,7 @@ export function Report({
         {meters.map((meter) => (
           <MeterForm
             key={meter}
+            authors={authors.filter((a) => a.meter === meter)}
             memberId={memberId}
             meter={meter}
             home={home.id}
