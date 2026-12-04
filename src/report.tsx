@@ -150,7 +150,7 @@ export function Report({
         />
       </div>
       <p className="autosave-hint">
-        Introdu indexul sau lasă câmpul gol pentru citirea pozei cu Groq.
+        Introdu indexul sau lasă câmpul gol pentru citirea pozei cu AI.
         Verifică valorile propuse înainte să le confirmi.
       </p>
       <div className="meter-list">
