@@ -58,12 +58,76 @@ export const Route = createFileRoute("/api/photos")({
             month > previous(localDay())
           )
             throw new Error("Raport invalid.");
-          const sets =
-            checked(
-              await user.from("meter_sets").select("*").eq("home", home),
-            ) ?? [];
-          if (!required(sets, home, month).includes(meter))
-            throw new Error("Contor indisponibil.");
+          if (!["amount", "read", "remove"].includes(action)) {
+            const sets =
+              checked(
+                await user.from("meter_sets").select("*").eq("home", home),
+              ) ?? [];
+            if (!required(sets, home, month).includes(meter))
+              throw new Error("Contor indisponibil.");
+          }
+          if (["amount", "photo", "read", "remove"].includes(action)) {
+            const prefix = [home, month, meter, ""].join("/");
+            if (
+              action === "amount" &&
+              (typeof amount !== "string" ||
+                !/^\d{1,13}(\.\d{1,3})?$/.test(amount))
+            )
+              throw Error("Index invalid.");
+            if (action === "photo" || action === "remove") {
+              if (
+                typeof key !== "string" ||
+                !key.startsWith(prefix) ||
+                !/^[-a-f0-9]{36}\.jpg$/.test(key.slice(prefix.length))
+              )
+                throw Error("Fotografie invalidă.");
+            }
+            if (action === "photo") {
+              const head = await photoStore().send(
+                new HeadObjectCommand({ Bucket: env("R2_BUCKET"), Key: key }),
+              );
+              if (
+                head.ContentType !== "image/jpeg" ||
+                !head.ContentLength ||
+                head.ContentLength > 8 * 1024 * 1024
+              )
+                throw Error("Fotografie invalidă.");
+            }
+            const secret = env("SUPABASE_SERVER_KEY");
+            const response = await fetch(
+              env("VITE_SUPABASE_URL") + "/rest/v1/rpc/meter_part",
+              {
+                method: "POST",
+                headers: {
+                  apikey: secret,
+                  Authorization: "Bearer " + secret,
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  h: home,
+                  period: month,
+                  kind: meter,
+                  op: action,
+                  amount: action === "amount" ? amount : null,
+                  object_key: key ?? null,
+                  person: person.id,
+                }),
+              },
+            );
+            const part = await response.json();
+            if (!response.ok) throw Error(part.message || "Salvarea a eșuat.");
+            if (action === "read" && part.key && !part.complete)
+              part.url = await getSignedUrl(
+                photoStore(),
+                new GetObjectCommand({
+                  Bucket: env("R2_BUCKET"),
+                  Key: part.key,
+                }),
+                { expiresIn: 300 },
+              );
+            if (part.notify) await acknowledgeReading(request, home, month);
+            return Response.json(part);
+          }
           if (action === "recognize") {
             const limited = await checkMeterLimit(action, person.id, home);
             if (limited) return limited;

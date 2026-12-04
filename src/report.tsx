@@ -150,8 +150,8 @@ export function Report({
         />
       </div>
       <p className="autosave-hint">
-        Introdu indexul sau lasă câmpul gol pentru citirea pozei cu AI.
-        Verifică valorile propuse înainte să le confirmi.
+        Introdu indexul sau lasă câmpul gol pentru citirea pozei cu AI. Verifică
+        valorile propuse înainte să le confirmi.
       </p>
       <div className="meter-list">
         {meters.map((meter) => (
@@ -169,6 +169,22 @@ export function Report({
             toggle={() => openMeter(open === meter ? null : meter)}
             finishing={finishing}
             onPending={meterPending}
+            onConfirmed={(confirmed) => {
+              if (openRef.current !== confirmed) return;
+              const next = meters.find(
+                (m) =>
+                  m !== confirmed &&
+                  pending[m] !== "ready" &&
+                  !readings.some((r) => r.meter === m),
+              );
+              openMeter(next ?? null);
+              requestAnimationFrame(() => {
+                if (next)
+                  document.getElementById("meter-heading-" + next)?.focus();
+                else if (!finishButton.current?.disabled)
+                  finishButton.current?.focus();
+              });
+            }}
             onSaved={saved}
             getBlob={() => getBlob(meter)}
           />

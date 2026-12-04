@@ -58,7 +58,7 @@ async function preparePhoto(file: Blob, maxSide = 2200) {
   }
 }
 
-type UploadReceipt = { key: string; startedAt: number };
+type UploadReceipt = { key: string; startedAt: number; attached?: boolean };
 type PhotoDraft = {
   id: string;
   photo: Blob;
@@ -148,6 +148,7 @@ type MeterProps = {
   onReview: (meter: Meter, proposal: MeterProposal | null) => void;
   expanded: boolean;
   toggle: () => void;
+  onConfirmed: (meter: Meter) => void;
   onSaved: (reading: Reading, allowAdvance: boolean) => void;
   finishing: boolean;
   onPending: (meter: Meter, pending: PendingState) => void;
@@ -165,6 +166,7 @@ export function MeterForm({
   expanded,
   toggle,
   onSaved,
+  onConfirmed,
   onPending,
   finishing,
   getBlob,
@@ -211,7 +213,7 @@ export function MeterForm({
     startedAt: number;
     result: Promise<UploadReceipt>;
   } | null>(null);
-  const retrySnapshot = useRef<Draft | null>(null);
+
   const titleId = "meter-heading-" + meter;
   const panelId = "meter-panel-" + meter;
   const Icon = meter === "electric" ? Zap : meter === "gas" ? Flame : Droplets;
@@ -237,6 +239,7 @@ export function MeterForm({
     const confirmed = { ...proposal, suggestion: undefined };
     confirmedDraft.current = confirmed;
     updateDraft(confirmed);
+    onConfirmed(meter);
   }
 
   useEffect(() => {
@@ -330,7 +333,7 @@ export function MeterForm({
         photoDraftId.current = saved.id;
         updateDraft(restored);
         if (
-          saved.upload &&
+          saved.upload?.attached &&
           Date.now() - saved.upload.startedAt < reusableUploadAge
         ) {
           uploaded.current = {
@@ -367,6 +370,62 @@ export function MeterForm({
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  const lastAmount = useRef<string | null>(
+    reading ? canonicalAmount(String(reading.value)) : null,
+  );
+  const loadedPart = useRef(false);
+  useEffect(() => {
+    if (!expanded || reading || loadedPart.current) return;
+    let cancelled = false;
+    void photoApi({ action: "read", home, month, meter }, memberId)
+      .then(async (part) => {
+        if (cancelled || interacted.current || !liveDraft.current) return;
+        if (part.complete) {
+          if (!changed(liveDraft.current))
+            onSaved(
+              { home, month, meter, value: part.value, photo: part.key },
+              false,
+            );
+          return;
+        }
+        if (
+          part.value != null &&
+          !liveDraft.current.value &&
+          !changed(liveDraft.current)
+        ) {
+          lastAmount.current = canonicalAmount(part.value);
+          updateDraft({ ...liveDraft.current, value: part.value });
+        }
+        if (part.url && !liveDraft.current.photo) {
+          const response = await fetch(part.url);
+          if (!response.ok) return;
+          const photo = await response.blob();
+          if (
+            cancelled ||
+            interacted.current ||
+            !liveDraft.current ||
+            liveDraft.current.photo
+          )
+            return;
+          const receipt = { key: part.key, startedAt: Date.now() };
+          uploaded.current = {
+            photo,
+            startedAt: receipt.startedAt,
+            result: Promise.resolve(receipt),
+          };
+          updateDraft({ ...liveDraft.current, photo, needsPhoto: false });
+          setBackupStatus("Fotografie salvată.");
+          if (!liveDraft.current.value)
+            void recognize(photo, recognitionVersion.current);
+        }
+        loadedPart.current = true;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [expanded, reading, home, month, meter, memberId]);
+
   function uploadPhoto(photo: Blob): Promise<UploadReceipt> {
     const cached = uploaded.current;
     if (
@@ -393,7 +452,27 @@ export function MeterForm({
       });
       if (!response.ok)
         throw Error("Fotografia nu a fost încărcată. Încearcă din nou.");
-      const receipt: UploadReceipt = { key: upload.key, startedAt };
+      if (id !== photoDraftId.current)
+        throw Error("Fotografia a fost schimbată.");
+      const part = await photoApi(
+        { action: "photo", home, month, meter, key: upload.key },
+        memberId,
+      );
+      if (
+        part.complete &&
+        !ready(liveDraft.current) &&
+        !requiresReview(liveDraft.current) &&
+        !liveDraft.current?.value
+      )
+        onSaved(
+          { home, month, meter, value: part.value, photo: part.key },
+          false,
+        );
+      const receipt: UploadReceipt = {
+        key: upload.key,
+        startedAt,
+        attached: true,
+      };
       void update<PhotoDraft | undefined>(draftKey, (old) =>
         old && old.id === id ? { ...old, upload: receipt } : old,
       ).catch(() => {});
@@ -411,34 +490,37 @@ export function MeterForm({
   }
 
   const persist = useEffectEvent(async function persistLatest(): Promise<void> {
-    const retry = retrySnapshot.current;
-    const snapshot = retry ?? liveDraft.current;
-    if (!snapshot || inFlight.current || !ready(snapshot) || !changed(snapshot))
+    const snapshot = liveDraft.current;
+    if (
+      !snapshot ||
+      inFlight.current ||
+      requiresReview(snapshot) ||
+      !amountPattern.test(normalize(snapshot.value)) ||
+      !changed(snapshot)
+    )
       return;
     const amount = normalize(snapshot.value);
     inFlight.current = true;
     let drain = true;
     if (alive.current) setSaving(true);
     try {
-      let key = snapshot.base?.photo;
-      if (snapshot.photo) key = (await uploadPhoto(snapshot.photo)).key;
-      if (!key) throw Error("Fotografia nu a putut fi identificată.");
-      if (!retry && liveDraft.current !== snapshot) return;
-      // The reply may be lost after a successful write. Retry the identical write before a newer edit.
-      retrySnapshot.current = snapshot;
-      await photoApi(
-        {
-          action: "save",
-          home,
-          month,
-          meter,
-          key,
-          amount,
-          previousPhoto: snapshot.base?.photo,
-        },
-        memberId,
-      );
-      retrySnapshot.current = null;
+      const amountWrite =
+        lastAmount.current === canonicalAmount(amount)
+          ? Promise.resolve(null)
+          : photoApi(
+              { action: "amount", home, month, meter, amount },
+              memberId,
+            ).then((part) => {
+              lastAmount.current = canonicalAmount(amount);
+              return part;
+            });
+      const [part, receipt] = await Promise.all([
+        amountWrite,
+        snapshot.photo ? uploadPhoto(snapshot.photo) : Promise.resolve(null),
+      ]);
+      const key = receipt?.key ?? part?.key ?? snapshot.base?.photo;
+
+      if (!key) return;
       const saved = {
         home,
         month,
@@ -469,7 +551,7 @@ export function MeterForm({
         setStoredPhoto("");
         setJustSaved(true);
       }
-      onSaved(saved, moveOn);
+      onSaved(saved, moveOn && snapshot !== confirmedDraft.current);
     } catch (e) {
       drain = false;
       if (alive.current)
@@ -486,7 +568,7 @@ export function MeterForm({
     }
   });
   const flushOnLeave = useEffectEvent(() => {
-    if (!saveError && !photoError) void persist();
+    if (!saveError) void persist();
   });
   useEffect(() => {
     // A previous visit may finish its write just after this view has reopened.
@@ -501,8 +583,9 @@ export function MeterForm({
       updateDraft(null);
   }, [reading, draft, expanded, saving, preparing]);
   useEffect(() => {
-    if (saving || preparing || saveError || photoError) return;
-    if (!retrySnapshot.current && (!dirty || !canSave)) return;
+    if (saving || saveError) return;
+    if (!dirty || !valid || requiresReview(draft)) return;
+    if (!canSave && lastAmount.current === canonicalAmount(amount)) return;
     const timer = window.setTimeout(
       () => {
         void persist();
@@ -625,7 +708,7 @@ export function MeterForm({
     setTouched(false);
     setJustSaved(false);
     uploaded.current = null;
-    retrySnapshot.current = null;
+
     updateDraft(
       reading || draft?.base
         ? null
@@ -658,12 +741,17 @@ export function MeterForm({
       if (photo) hint = "Fotografia este pregătită. Introdu indexul.";
     } else if (!canSave) {
       status = "Adaugă fotografia";
-      hint = "Adaugă o fotografie pentru a salva indexul.";
+      hint =
+        lastAmount.current === canonicalAmount(amount)
+          ? "Index salvat. Adaugă fotografia."
+          : "Se salvează indexul.";
     } else {
       status = "În curs de salvare";
       hint = "Indexul se va salva automat.";
     }
   }
+  if (draft && confirmedDraft.current === draft && !saveError)
+    status = "Confirmat · se salvează…";
   return (
     <section className="meter-row" data-expanded={expanded}>
       <h2>
@@ -749,8 +837,22 @@ export function MeterForm({
                     variant="default"
                     size={44}
                     type="button"
-                    disabled={saving || preparing || !!retrySnapshot.current}
+                    disabled={saving || preparing}
                     onClick={() => {
+                      const transfer = uploaded.current;
+                      if (transfer)
+                        void transfer.result
+                          .then(({ key }) =>
+                            photoApi(
+                              { action: "remove", home, month, meter, key },
+                              memberId,
+                            ),
+                          )
+                          .catch(() =>
+                            setPhotoError(
+                              "Eliminarea fotografiei a eșuat. Reîncarcă raportul.",
+                            ),
+                          );
                       photoChanged.current = true;
                       recognitionRequest.current?.abort();
                       recognitionVersion.current++;
@@ -784,7 +886,7 @@ export function MeterForm({
                     type="file"
                     accept="image/*"
                     capture="environment"
-                    disabled={saving || preparing || !!retrySnapshot.current}
+                    disabled={saving || preparing}
                     onChange={selectPhoto}
                   />
                 </label>
@@ -793,7 +895,7 @@ export function MeterForm({
                   <input
                     type="file"
                     accept="image/*"
-                    disabled={saving || preparing || !!retrySnapshot.current}
+                    disabled={saving || preparing}
                     onChange={selectPhoto}
                   />
                 </label>
