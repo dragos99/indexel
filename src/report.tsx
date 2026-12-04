@@ -139,7 +139,7 @@ export function Report({
         <div>
           {complete && <CircleCheck size={22} aria-hidden="true" />}
           <span id="reading-progress-label">
-            {completed} din {meters.length} contoare completate
+            {completed} din {meters.length} consumuri completate
           </span>
         </div>
         <Progress

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { cleanReplacedPhotos } from "../lib/meter-requests.server";
 import { Resend } from "resend";
-import { env, service } from "../lib/server";
+import { env, getHomeName, service } from "../lib/server";
 import { deliverReportConfirmations } from "../lib/report-confirmations";
 import { localDay, previous, required, checked } from "../lib/model";
 export const Route = createFileRoute("/api/reminders")({
@@ -85,7 +85,7 @@ export const Route = createFileRoute("/api/reminders")({
               {
                 from: env("RESEND_FROM"),
                 to: member.email,
-                subject: "Indexel · Mai sunt contoare de completat",
+                subject: "Mai sunt contoare de completat · " + await getHomeName(home),
                 text:
                   "Bună! Mai sunt indexuri și fotografii de adăugat pentru luna precedentă. Poți continua aici: " +
                   url +

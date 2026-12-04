@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 import { monthName } from "./model";
-import { env } from "./server";
+import { env, getHomeName } from "./server";
 
 type Confirmation = {
   home_id: string;
@@ -42,13 +42,15 @@ async function queueRpc(
 
 async function sendConfirmation(job: Confirmation, resend: Resend) {
   const month = monthName(job.report_month);
+  const subjectMonth = monthName(job.report_month, { includeYear: false });
+  const homeName = await getHomeName(job.home_id);
   const url = new URL("/", env("APP_URL"));
   url.searchParams.set("home", job.home_id);
   url.searchParams.set("month", job.report_month);
   const message = {
     from: env("RESEND_FROM"),
     to: job.recipient_email,
-    subject: "Indexel · Indexuri completate pentru " + month,
+    subject: `Indexuri completate pentru ${subjectMonth} · ${homeName}`,
     text: [
       "Bună!",
       "Au fost înregistrate toate indexurile și fotografiile contoarelor pentru " +

@@ -12,6 +12,16 @@ export function service() {
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
 }
+export async function getHomeName(id: string) {
+  const { data } = await service()
+    .from("homes")
+    .select("name")
+    .eq("id", id)
+    .single()
+    .throwOnError();
+  return data.name;
+}
+
 export function scoped(token: string) {
   return createClient<Database>(
     env("VITE_SUPABASE_URL"),

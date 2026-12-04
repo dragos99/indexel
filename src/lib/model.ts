@@ -27,10 +27,10 @@ export function formatAmount(amount: string) {
   const grouped = Number(whole).toLocaleString("ro-RO");
   return fraction ? grouped + "," + fraction : grouped;
 }
-export function monthName(month: string) {
+export function monthName(month: string, { includeYear = true } = {}) {
   return new Intl.DateTimeFormat("ro-RO", {
     month: "long",
-    year: "numeric",
+    year: includeYear ? "numeric" : undefined,
     timeZone: "UTC",
   }).format(new Date(month + "T12:00:00Z"));
 }

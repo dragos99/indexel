@@ -135,7 +135,7 @@ export function HomeReports({
               <strong>
                 {recent.count} din {recent.total}
               </strong>{" "}
-              contoare completate
+              consumuri completate
             </span>
             <GaugeStrip {...recent} />
           </div>
@@ -295,7 +295,7 @@ export function HomesDashboard({
                     {active ? (
                       <>
                         <span>
-                          {item.count} din {item.total} contoare completate
+                          {item.count} din {item.total} consumuri completate
                         </span>
                         <GaugeStrip {...item} />
                       </>
